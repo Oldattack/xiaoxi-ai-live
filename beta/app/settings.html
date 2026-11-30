@@ -566,6 +566,8 @@
       <a data-p="p8" data-only="douyin">点歌台</a>
       <a data-p="p13" data-only="douyin">视频点播</a>
       <a data-p="p16" data-only="douyin">刷抖音</a>
+      <div class="grp">玩法</div>
+      <a data-p="p21">小游戏</a>
       <div class="grp">系统</div>
       <a data-p="p4">状态与更新</a>
 
@@ -1304,6 +1306,54 @@
       </div>
     </div>
 
+    <!-- ══════ 小游戏 ══════ -->
+    <div class="pane" id="p21">
+      <div class="card">
+        <h3>弹幕象棋<span class="live">抢座版</span></h3>
+        <p class="sub">画面顶上会出一个 2~3 字的口令，谁先打出来谁上座。上座的人下红方，小汐下黑方，发棋谱走子。一局一人，打完自动换新口令。</p>
+        <div class="row"><label>打开画面</label><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <a class="btn pri" href="/xiangqi" target="_blank" rel="noopener">打开象棋</a>
+          <span class="mini" id="xqUrl">/xiangqi</span>
+        </div></div>
+        <div class="li"><b>抢座</b><span class="m">打屏幕顶部那个口令</span></div>
+        <div class="li"><b>走子</b><span class="m">炮二平五 / 马二进三 / 车一进二</span></div>
+        <div class="li"><b>认输</b><span class="m">发「认输」直接结束</span></div>
+        <div class="li"><b>限时</b><span class="m">一步 60 秒，超时下庄</span></div>
+        <div class="tiny">观众发错口令不会上座；不是上座的人发棋谱会被忽略，不会干扰棋局。</div>
+      </div>
+
+      <div class="card">
+        <h3>弹幕五子棋<span class="live">抢座版</span></h3>
+        <p class="sub">和象棋一样的抢座规则：顶部出口令，谁先打出来谁上座，一人一局。上座的人执黑先行，小汐执白。</p>
+        <div class="row"><label>打开画面</label><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <a class="btn pri" href="/gomoku" target="_blank" rel="noopener">打开五子棋</a>
+          <span class="mini" id="gkUrl">/gomoku</span>
+        </div></div>
+        <div class="li"><b>落子</b><span class="m">H8 · 或 8-8（先列后行）</span></div>
+        <div class="li"><b>坐标</b><span class="m">列 A~O 左到右，行 1~15 上到下</span></div>
+        <div class="li"><b>获胜</b><span class="m">横竖斜连成 5 个</span></div>
+        <div class="li"><b>限时</b><span class="m">一步 60 秒，超时下庄</span></div>
+      </div>
+
+      <div class="card">
+        <h3>弹幕塔防</h3>
+        <p class="sub">观众发「扣 1」到「扣 6」种守卫，也可以用「豆炮 3-2」这种写法精确放到某一行某一列。完整指令表在画面里发「指令」就会弹出来。</p>
+        <div class="row"><label>打开画面</label><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <a class="btn pri" href="/lawn" target="_blank" rel="noopener">打开塔防</a>
+          <span class="mini" id="lawnUrl">/lawn</span>
+        </div></div>
+      </div>
+
+      <div class="card">
+        <h3>怎么放进直播</h3>
+        <p class="sub">两个游戏都是独立的网页画面，在 OBS 里加「浏览器源」，尺寸填 1920×1080 就行。</p>
+        <div class="li"><b>象棋地址</b><span class="m" id="xqUrl2">/xiangqi</span></div>
+        <div class="li"><b>五子棋地址</b><span class="m" id="gkUrl2">/gomoku</span></div>
+        <div class="li"><b>塔防地址</b><span class="m" id="lawnUrl2">/lawn</span></div>
+        <div class="tiny">先点上面的「打开」确认能出画面，再把同一个地址填进 OBS。换座位、换局都是自动的，不用手动刷新。</div>
+      </div>
+    </div>
+
     <div class="pane" id="p5">
       <div class="card">
         <h3>用哪个模型</h3>
@@ -1870,8 +1920,7 @@ function applyEdition(cfg) {
   }
   if (f.music === false) hidePane('p8');
   if (f.video === false) hidePane('p13');
-  if (f.douyin === false) hidePane('p16');
-  var isBasic = !!(cfg && cfg.edition === 'basic');
+  if (f.douyin === false) hidePane('p16');  var isBasic = !!(cfg && cfg.edition === 'basic');
   EDITION = isBasic ? 'basic' : 'full';
   // 商家版是独立产品线（1.0.x）：品牌和标题都标出来，跟完整版区分
   if (isBasic) {
@@ -1886,6 +1935,8 @@ function applyEdition(cfg) {
   // （点歌台/视频点播/刷抖音三个面板和快捷控制里的两行在下面单独处理）
   var basicHides = document.querySelectorAll('[data-basic-hide]');
   for (var b = 0; b < basicHides.length; b++) basicHides[b].style.display = isBasic ? 'none' : '';
+  // 小游戏（象棋/塔防）是完整版专属：商家版服务端直接 404，界面上也不给入口
+  if (isBasic) hidePane('p21');
   // 商家版没有在线更新，「状态与更新」里只剩状态和 OBS 诊断
   var navP4 = document.querySelector('.nav a[data-p="p4"]');
   if (navP4) navP4.textContent = isBasic ? '运行状态' : '状态与更新';
@@ -1916,6 +1967,18 @@ async function load() {
     if (djEl && st && st.config && st.config.scene && st.config.scene.dj) djEl.checked = st.config.scene.dj.enabled !== false;
     var s3dEl = document.getElementById('scene3dEnabled');
     if (s3dEl && st && st.config && st.config.scene3d) s3dEl.checked = st.config.scene3d.enabled === true;
+    // 小游戏画面地址：按当前访问的地址+端口显示，客户换端口也不用改文案
+    try {
+      var xqU = document.getElementById('xqUrl'), xqU2 = document.getElementById('xqUrl2');
+      var lwU = document.getElementById('lawnUrl'), lwU2 = document.getElementById('lawnUrl2');
+      var gkU = document.getElementById('gkUrl'), gkU2 = document.getElementById('gkUrl2');
+      if (xqU) xqU.textContent = location.origin + '/xiangqi';
+      if (xqU2) xqU2.textContent = location.origin + '/xiangqi';
+      if (lwU) lwU.textContent = location.origin + '/lawn';
+      if (lwU2) lwU2.textContent = location.origin + '/lawn';
+      if (gkU) gkU.textContent = location.origin + '/gomoku';
+      if (gkU2) gkU2.textContent = location.origin + '/gomoku';
+    } catch (e) { /* 取不到就用默认文案 */ }
   if (!window.APPEARANCE_APPLIED && st && st.config && st.config.appearance) {
     window.APPEARANCE_APPLIED = true;
     var ap = st.config.appearance;

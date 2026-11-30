@@ -1,16 +1,24 @@
-// 弹幕象棋：渲染（1920×1080 canvas）
+// 弹幕象棋：渲染（1920×1080 canvas）—— 抢座版
+//
+// 版式（不重叠）：
+//   y  10..122  顶部口令条（居中）
+//   y 132..948  棋盘（左右留白给标题/座位/玩法面板）
+//   y 952..1014 播报条
+//   y 1052      底部提示
 export const W = 1920, H = 1080;
-const CELL = 92;
-const X0 = (W - 8 * CELL) / 2;
-const Y0 = (H - 9 * CELL) / 2;
+const CELL = 80;
+const PAD = 48;
+const X0 = (W - 8 * CELL) / 2;          // 640
+const Y0 = (H - 9 * CELL) / 2;          // 180
+const R = Math.round(CELL * 0.44);      // 子半径 35
 
 const CHAR = {
   r: { K: '帅', A: '仕', B: '相', N: '马', R: '车', C: '炮', P: '兵' },
   b: { K: '将', A: '士', B: '象', N: '马', R: '车', C: '炮', P: '卒' },
 };
 
-function px(r) { return X0 + r * CELL; }
-function py(c) { return Y0 + c * CELL; }
+const px = (c) => X0 + c * CELL;
+const py = (r) => Y0 + r * CELL;
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -25,14 +33,9 @@ function roundRect(ctx, x, y, w, h, r) {
 function drawBoard(ctx) {
   ctx.strokeStyle = '#7c5a2e';
   ctx.lineWidth = 2;
-  // 横线
   for (let r = 0; r < 10; r++) {
-    ctx.beginPath();
-    ctx.moveTo(px(0), py(r));
-    ctx.lineTo(px(8), py(r));
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px(0), py(r)); ctx.lineTo(px(8), py(r)); ctx.stroke();
   }
-  // 竖线（中间 7 条在楚河处断开）
   for (let c = 0; c < 9; c++) {
     if (c === 0 || c === 8) {
       ctx.beginPath(); ctx.moveTo(px(c), py(0)); ctx.lineTo(px(c), py(9)); ctx.stroke();
@@ -41,14 +44,12 @@ function drawBoard(ctx) {
       ctx.beginPath(); ctx.moveTo(px(c), py(5)); ctx.lineTo(px(c), py(9)); ctx.stroke();
     }
   }
-  // 九宫斜线
   for (const [r0, r1] of [[0, 2], [7, 9]]) {
     ctx.beginPath(); ctx.moveTo(px(3), py(r0)); ctx.lineTo(px(5), py(r1)); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(px(5), py(r0)); ctx.lineTo(px(3), py(r1)); ctx.stroke();
   }
-  // 楚河汉界
   ctx.fillStyle = '#7c5a2e';
-  ctx.font = 'bold 44px "KaiTi","STKaiti","Microsoft YaHei",serif';
+  ctx.font = 'bold 36px "KaiTi","STKaiti","Microsoft YaHei",serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('楚 河', px(2), py(4) + CELL / 2);
   ctx.fillText('汉 界', px(6), py(4) + CELL / 2);
@@ -56,7 +57,6 @@ function drawBoard(ctx) {
 
 function drawPiece(ctx, piece, r, c, highlight) {
   const x = px(c), y = py(r);
-  const R = 40;
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,.35)';
   ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
@@ -67,7 +67,7 @@ function drawPiece(ctx, piece, r, c, highlight) {
   ctx.lineWidth = 3; ctx.strokeStyle = col; ctx.stroke();
   ctx.beginPath(); ctx.arc(x, y, R - 5, 0, Math.PI * 2); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.stroke();
   ctx.fillStyle = col;
-  ctx.font = 'bold 40px "KaiTi","STKaiti","Microsoft YaHei",serif';
+  ctx.font = 'bold ' + Math.round(R * 1.1) + 'px "KaiTi","STKaiti","Microsoft YaHei",serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(CHAR[piece.c][piece.t], x, y + 1);
   if (highlight) {
@@ -79,7 +79,7 @@ function drawPiece(ctx, piece, r, c, highlight) {
 
 function drawMark(ctx, r, c, color) {
   const x = px(c), y = py(r);
-  ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2);
+  ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2);
   ctx.fillStyle = color; ctx.globalAlpha = .8; ctx.fill(); ctx.globalAlpha = 1;
 }
 
@@ -88,18 +88,151 @@ function drawPanel(ctx, x, y, w, h, title, lines, titleColor = '#f5c542') {
   ctx.fillStyle = 'rgba(20,16,12,.82)'; ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1; ctx.stroke();
   ctx.fillStyle = titleColor;
-  ctx.font = 'bold 30px "Microsoft YaHei",sans-serif';
+  ctx.font = 'bold 28px "Microsoft YaHei",sans-serif';
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  ctx.fillText(title, x + 24, y + 46);
-  ctx.fillStyle = '#e8e2f2';
-  ctx.font = '24px "Microsoft YaHei",sans-serif';
+  ctx.fillText(title, x + 22, y + 42);
+  ctx.font = '22px "Microsoft YaHei",sans-serif';
   lines.forEach((ln, i) => {
     ctx.fillStyle = ln.color || '#e8e2f2';
-    ctx.fillText(ln.text, x + 24, y + 86 + i * 34);
+    ctx.fillText(ln.text, x + 22, y + 80 + i * 32);
   });
 }
 
-/** view: { board, lastMove, turn, phase, message, statusText, help } */
+/* 座位卡片：谁抢到了就在这儿，并且只认这个人的弹幕 */
+function drawSeatCard(ctx, view, x, y, w, h) {
+  const seated = view.phase === 'play' && view.seatUser;
+  const over = view.phase === 'over';
+
+  roundRect(ctx, x, y, w, h, 16);
+  ctx.fillStyle = seated ? 'rgba(24,44,32,.92)' : 'rgba(20,16,12,.86)';
+  ctx.fill();
+  ctx.strokeStyle = seated ? '#7bffb0' : 'rgba(255,255,255,.16)';
+  ctx.lineWidth = seated ? 2 : 1;
+  ctx.stroke();
+
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+
+  // 小标题
+  ctx.fillStyle = 'rgba(255,255,255,.5)';
+  ctx.font = '20px "Microsoft YaHei",sans-serif';
+  ctx.fillText('当前座位', x + 24, y + 40);
+
+  // 昵称（长了截断）
+  let name = view.seatUser || '';
+  if (seated) {
+    if ([...name].length > 11) name = [...name].slice(0, 11).join('') + '…';
+    ctx.fillStyle = '#7bffb0';
+    ctx.font = 'bold 40px "Microsoft YaHei",sans-serif';
+    ctx.fillText(name, x + 24, y + 94);
+    // 说明：只认他的弹幕
+    ctx.fillStyle = 'rgba(255,255,255,.62)';
+    ctx.font = '20px "Microsoft YaHei",sans-serif';
+    ctx.fillText('只听他一个人的弹幕', x + 24, y + 128);
+
+    // 步时进度条
+    const bw = w - 48, bx = x + 24, by = y + h - 34;
+    roundRect(ctx, bx, by, bw, 10, 5);
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fill();
+    const total = view.stepTotal || 45;
+    const left = Math.max(0, Math.min(total, view.secsLeft == null ? total : view.secsLeft));
+    const ratio = left / total;
+    ctx.save();
+    roundRect(ctx, bx, by, Math.max(2, bw * ratio), 10, 5);
+    ctx.fillStyle = left <= 10 ? '#ff6b6b' : '#7bffb0';
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = left <= 10 ? '#ff6b6b' : 'rgba(255,255,255,.75)';
+    ctx.font = 'bold 22px "Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('剩 ' + left + ' 秒', x + w - 24, y + 128);
+  } else if (over) {
+    ctx.fillStyle = '#ffd76a';
+    ctx.font = 'bold 34px "Microsoft YaHei",sans-serif';
+    ctx.fillText('本局结束', x + 24, y + 92);
+    ctx.fillStyle = 'rgba(255,255,255,.6)';
+    ctx.font = '20px "Microsoft YaHei",sans-serif';
+    ctx.fillText('马上换新口令', x + 24, y + 126);
+  } else {
+    ctx.fillStyle = 'rgba(255,255,255,.42)';
+    ctx.font = 'bold 40px "Microsoft YaHei",sans-serif';
+    ctx.fillText('空　座', x + 24, y + 94);
+    ctx.fillStyle = 'rgba(255,255,255,.62)';
+    ctx.font = '20px "Microsoft YaHei",sans-serif';
+    ctx.fillText('打出顶部口令就能上座', x + 24, y + 128);
+  }
+}
+
+function drawTokenBanner(ctx, token, playing) {
+  const bw = 480, bh = 104, bx = W / 2 - bw / 2, by = 6;
+  roundRect(ctx, bx, by, bw, bh, 16);
+  ctx.fillStyle = playing ? 'rgba(26,19,13,.92)' : 'rgba(52,34,10,.95)';
+  ctx.fill();
+  ctx.strokeStyle = playing ? 'rgba(255,255,255,.14)' : '#f5c542';
+  ctx.lineWidth = playing ? 1 : 3;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  if (playing) {
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.font = '20px "Microsoft YaHei",sans-serif';
+    ctx.fillText('这局打完换人', W / 2, by + 38);
+    ctx.fillStyle = '#9a92a6';
+    ctx.font = '18px "Microsoft YaHei",sans-serif';
+    ctx.fillText('下一局会有新口令', W / 2, by + 72);
+  } else {
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(255,255,255,.6)';
+    ctx.font = '20px "Microsoft YaHei",sans-serif';
+    ctx.fillText('打出下面几个字抢座', W / 2, by + 32);
+    ctx.fillStyle = '#ffd76a';
+    ctx.font = 'bold 50px "KaiTi","STKaiti","Microsoft YaHei",serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(token, W / 2, by + 72);
+  }
+}
+
+/* 弹幕区：最近几条观众弹幕（上座者的高亮） */
+function drawChatPanel(ctx, log, x, y, w, h, seatUser) {
+  roundRect(ctx, x, y, w, h, 14);
+  ctx.fillStyle = 'rgba(16,12,9,.86)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.1)'; ctx.lineWidth = 1; ctx.stroke();
+
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = 'rgba(255,255,255,.5)';
+  ctx.font = 'bold 22px "Microsoft YaHei",sans-serif';
+  ctx.fillText('弹幕', x + 18, y + 32);
+
+  const list = log || [];
+  if (!list.length) {
+    ctx.fillStyle = 'rgba(255,255,255,.28)';
+    ctx.font = '18px "Microsoft YaHei",sans-serif';
+    ctx.fillText('还没有人说话…', x + 18, y + 74);
+    return;
+  }
+  // 从下往上排，最新的在最下面
+  const lineH = 30;
+  const maxRows = Math.floor((h - 52) / lineH);
+  const rows = list.slice(-maxRows);
+  const startY = y + h - 18 - (rows.length - 1) * lineH;
+  ctx.font = '19px "Microsoft YaHei",sans-serif';
+  rows.forEach((m, i) => {
+    const yy = startY + i * lineH;
+    const mine = seatUser && m.user === seatUser;
+    let name = String(m.user || '');
+    if ([...name].length > 8) name = [...name].slice(0, 8).join('') + '…';
+    let text = String(m.text || '').replace(/\s+/g, ' ');
+    if ([...text].length > 15) text = [...text].slice(0, 15).join('') + '…';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = mine ? '#7bffb0' : 'rgba(143,211,255,.9)';
+    ctx.fillText(name + '：', x + 18, yy);
+    const nameW = ctx.measureText(name + '：').width;
+    ctx.fillStyle = mine ? 'rgba(180,255,210,.95)' : 'rgba(255,255,255,.82)';
+    ctx.fillText(text, x + 18 + nameW, yy);
+  });
+}
+
+/** view: { board, lastMove, turn, phase, message, messageColor, token, seatUser, secsLeft, moves } */
 export function draw(ctx, view) {
   ctx.clearRect(0, 0, W, H);
   const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -107,64 +240,71 @@ export function draw(ctx, view) {
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
   // 棋盘底
-  const bw = 8 * CELL + 96, bh = 9 * CELL + 96;
-  roundRect(ctx, X0 - 48, Y0 - 48, bw, bh, 18);
+  const bw = 8 * CELL + PAD * 2, bh = 9 * CELL + PAD * 2;
+  roundRect(ctx, X0 - PAD, Y0 - PAD, bw, bh, 18);
   ctx.fillStyle = '#e7c892'; ctx.fill();
   ctx.strokeStyle = '#8a6230'; ctx.lineWidth = 4; ctx.stroke();
   drawBoard(ctx);
 
-  // 上一步 + 可走提示
   if (view.lastMove) {
     drawMark(ctx, view.lastMove.r, view.lastMove.c, '#f5c542');
     drawMark(ctx, view.lastMove.tr, view.lastMove.tc, '#f5c542');
   }
 
-  // 棋子
   for (let r = 0; r < 10; r++) for (let c = 0; c < 9; c++) {
     const p = view.board[r][c];
     if (!p) continue;
-    const isSrc = view.lastMove && (view.lastMove.tr === r && view.lastMove.tc === c);
-    drawPiece(ctx, p, r, c, isSrc);
+    const isDst = view.lastMove && view.lastMove.tr === r && view.lastMove.tc === c;
+    drawPiece(ctx, p, r, c, isDst);
   }
 
-  // 顶栏：标题 + 回合
-  ctx.fillStyle = '#f5c542';
-  ctx.font = 'bold 40px "Microsoft YaHei",sans-serif';
+  // 左上：标题 + 座位卡片
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  ctx.fillText('弹幕象棋 · 测试版', 48, 66);
+  ctx.fillStyle = '#f5c542';
+  ctx.font = 'bold 34px "Microsoft YaHei",sans-serif';
+  ctx.fillText('弹幕象棋', 44, 60);
+  ctx.fillStyle = '#9a92a6';
+  ctx.font = '20px "Microsoft YaHei",sans-serif';
+  ctx.fillText('抢座版', 44, 92);
 
-  const turnTxt = view.turn === 'r' ? '红方（观众）行棋' : '黑方（小汐）思考中…';
-  const turnColor = view.turn === 'r' ? '#ff7b6b' : '#7f9cf5';
-  ctx.fillStyle = turnColor;
-  ctx.font = 'bold 30px "Microsoft YaHei",sans-serif';
-  ctx.textAlign = 'right';
-  ctx.fillText(turnTxt, W - 48, 66);
+  drawSeatCard(ctx, view, 44, 112, 500, 168);
 
-  // 播报
+  // 顶部口令条
+  drawTokenBanner(ctx, view.token || '', view.phase === 'play' || view.phase === 'over');
+
+  // 底部播报条（棋盘下方，不再压棋盘）
   if (view.message) {
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 44px "Microsoft YaHei",sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    roundRect(ctx, W / 2 - 340, 96, 680, 64, 12);
-    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fill();
+    const mw = Math.min(1100, Math.max(560, view.message.length * 24 + 80));
+    roundRect(ctx, W / 2 - mw / 2, 954, mw, 60, 12);
+    ctx.fillStyle = 'rgba(0,0,0,.72)'; ctx.fill();
     ctx.fillStyle = view.messageColor || '#ffd76a';
-    ctx.fillText(view.message, W / 2, 130);
+    ctx.font = 'bold 30px "Microsoft YaHei",sans-serif';
+    ctx.fillText(view.message, W / 2, 985);
   }
 
-  // 右侧面板：状态 + 说明
-  const px = X0 + 8 * CELL + 60;
+  // 右侧玩法
+  const rx = X0 + 8 * CELL + PAD + 24;      // 1336
   const lines = [
-    { text: view.statusText || '' },
-    { text: '观众发弹幕落子：' },
-    { text: '「下棋 炮二平五」', color: '#ffd76a' },
-    { text: '「下棋 马8进7」', color: '#ffd76a' },
-    { text: '「下棋 前炮进二」', color: '#ffd76a' },
+    { text: view.phase === 'seat' ? '① 打出顶部口令抢座' : '① 你就是红方，小汐黑方', color: '#ffd76a' },
+    { text: '② 发棋谱走子，例如：' },
+    { text: '　 炮二平五', color: '#8fd3ff' },
+    { text: '　 马二进三', color: '#8fd3ff' },
+    { text: '　 车一进二', color: '#8fd3ff' },
+    { text: '③ 每步 60 秒，超时下庄' },
+    { text: '④ 不想下了发「认输」' },
+    { text: '⑤ 一局一人，打完换新口令' },
+    { text: '' },
+    { text: '这局已走 ' + (view.moves || 0) + ' 手', color: '#9a92a6' },
   ];
-  drawPanel(ctx, px, Y0, 340, 240, '玩法', lines);
+  drawPanel(ctx, rx, Y0, 392, 430, '玩法', lines);
 
-  // 底部：指令提示
-  ctx.fillStyle = '#9a92a6';
-  ctx.font = '22px "Microsoft YaHei",sans-serif';
+  // 右侧下方：弹幕区
+  drawChatPanel(ctx, view.chatLog, rx, Y0 + 452, 392, H - (Y0 + 452) - 24, view.seatUser);
+
+  // 底部提示
+  ctx.fillStyle = '#6f6880';
+  ctx.font = '20px "Microsoft YaHei",sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  ctx.fillText('落子：弹幕「下棋 + 棋谱」 · 重开：弹幕「象棋重开」 · 悔棋：弹幕「象棋悔棋」', W / 2, H - 40);
+  ctx.fillText('口令 2~3 个字，第一个打出来的人上座', W / 2, H - 16);
 }

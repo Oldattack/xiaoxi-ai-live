@@ -1,6 +1,7 @@
 import { initialBoard, genLegalMoves, genPseudoMoves, isInCheck, isCheckmated, findKing, makeMove } from './js/rules.js';
 import { parseMove, moveToNotation } from './js/notation.js';
 import { bestMove } from './js/ai.js';
+import { pickToken, normToken, TOKENS } from './js/words.js';
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.log('  ✗ ' + msg); } };
@@ -60,4 +61,24 @@ const capture = makeMove(b2, 5, 0, 3, 0);
 ok(capture && capture[3][0] && capture[3][0].c === 'r', '红兵(5,0)可前进吃黑卒(3,0)');
 
 console.log(`\n通过 ${pass} / ${pass + fail}`);
+
+/* ── 抢座口令 ─────────────────────────────── */
+// 词库：都是 2~3 个字，且不重复
+const bad = TOKENS.filter((w) => w.length < 2 || w.length > 3);
+ok(bad.length === 0, '词库全是 2~3 字（异常：' + bad.join('/') + '）');
+ok(new Set(TOKENS).size === TOKENS.length, '词库无重复');
+ok(TOKENS.length >= 100, '词库够多（' + TOKENS.length + ' 个）');
+
+// 归一化：全角、空格、标点都要能吃掉
+ok(normToken(' 紫 月 亮 ') === '紫月亮', 'normToken 去空格');
+ok(normToken('紫月亮！') === '紫月亮', 'normToken 去标点');
+ok(normToken('ＺＺ') === 'ZZ', 'normToken 全角转半角');
+ok(normToken('红方。') === normToken('红方'), '带句号也算同一个口令');
+
+// 抽词不连续重复
+let repeat = 0;
+for (let i = 0; i < 200; i++) { const a = pickToken(); const b = pickToken(); if (a === b) repeat++; }
+ok(repeat === 0, 'pickToken 不连续抽到同一个（重复 ' + repeat + ' 次）');
+
+console.log(`\n最终通过 ${pass} / ${pass + fail}`);
 process.exit(fail ? 1 : 0);

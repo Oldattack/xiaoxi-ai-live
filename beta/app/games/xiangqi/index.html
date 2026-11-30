@@ -3,10 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>弹幕象棋</title>
+  <title>弹幕象棋 · 抢座版</title>
   <style>
-    html, body { margin: 0; padding: 0; background: #17110a; overflow: hidden; }
-    canvas { display: block; width: 100vw; height: 100vh; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: #0f0b08; overflow: hidden;
+    }
+    /* 保持 16:9，别让画布被视口拉伸（OBS 里本来就是 1920×1080，这里兜住预览场景） */
+    body { display: grid; place-items: center; }
+    canvas {
+      display: block;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+    }
   </style>
 </head>
 <body>
