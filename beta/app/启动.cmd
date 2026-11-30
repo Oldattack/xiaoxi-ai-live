@@ -99,6 +99,10 @@ rem 上次「停止」如果没来得及收尾会留下 stop.flag，supervisor �
 rem 所以必须在拉起 supervisor 之前清掉，否则浏览器会开到一个已经死掉的页面。
 if exist "%~dp0stop.flag" del /f /q "%~dp0stop.flag"
 
+rem run.flag = 「用户明确要它跑」的标记，插件巡检只在有它的时候才会在意外退出后恢复。
+rem 从命令行启动也算用户意图，所以要写上，否则崩了没人管。
+> "%~dp0run.flag" echo run
+
 rem 后台等就绪再开浏览器（无窗口）
 start "" /b wscript //nologo "%~dp0open-browser.vbs" "http://127.0.0.1:!PORT!"
 

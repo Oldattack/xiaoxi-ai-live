@@ -20,6 +20,10 @@ export const inject = ['webServer'];
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 8792;
 
+// 「本次 DSH 会话里用户点过启动」：只有它为 true，巡检才允许在崩溃后恢复。
+// 放内存不放磁盘，所以重开 DSH 一定回到「不动手就不启动」。
+let sessionStarted = false;
+
 /** 直播服务目录：环境变量 > 插件目录旁的 agent-path.txt > 默认猜测 */
 function agentDir() {
   const fromEnv = String(process.env.LIVE_AGENT_DIR || '').trim();
@@ -118,6 +122,7 @@ async function status() {
 }
 
 async function start() {
+  sessionStarted = true;   // 本次会话用户明确要它跑
   // 用户点「启动」= 明确要服务运行：先清掉上次的粘性停止标记
   try { unlinkSync(path.join(agentDir(), 'stop.flag')); } catch { /* 没有就算了 */ }
   const already = await probe(800);
@@ -243,8 +248,9 @@ async function handler(req, res) {
   return json(res, 404, { ok: false, error: 'no route' });
 }
 
-  /** 只有用户点过「启动」（run.flag 在）才允许自动恢复；从没启动过就什么都不做 */
+  /** 只在「本次会话用户点过启动」时才恢复；否则一动都不动（重开 DSH 绝不自动拉起） */
   async function ensureService() {
+    if (!sessionStarted) return;
     if (!existsSync(path.join(agentDir(), 'run.flag'))) return;
     if (existsSync(path.join(agentDir(), 'stop.flag'))) return;
     if (await probe(1200)) return;
@@ -267,7 +273,7 @@ export function apply(ctx) {
     } catch { /* 挂不上也不影响客户端面板 */ }
   };
   mount();
-  setTimeout(() => { ensureService(); }, 1500);
-  // 每分钟巡检一次：DSH 里被意外杀掉/端口掉了，自动拉起（用户主动停止的 stop.flag 会尊重）
+  // 注意：这里**不再**在插件加载时拉起服务。
+  // 只有用户在面板点「启动」（start）之后，下面的巡检才会在服务意外退出时恢复。
   setInterval(() => { ensureService(); }, 60000).unref?.();
 }

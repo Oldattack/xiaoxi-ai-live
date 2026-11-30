@@ -26,6 +26,8 @@ function Read-JsonRelaxed([string]$path) {
 
 # 1) 先放停止标记，让本目录守护别再自动重启
 try { Set-Content -Path (Join-Path $here 'stop.flag') -Value 'stop' -Encoding UTF8 } catch {}
+# 同时清掉「用户要它跑」的标记：否则插件巡检会以为你还想让它跑。
+try { Remove-Item -Path (Join-Path $here 'run.flag') -Force -ErrorAction SilentlyContinue } catch {}
 
 # 2) 端口与守护 PID：runtime.json > config.json（都失败就只靠 stop.flag）
 $port = 0
