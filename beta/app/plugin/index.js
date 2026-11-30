@@ -121,31 +121,40 @@ async function start() {
   // 用户点「启动」= 明确要服务运行：先清掉上次的粘性停止标记
   try { unlinkSync(path.join(agentDir(), 'stop.flag')); } catch { /* 没有就算了 */ }
   const already = await probe(800);
-  if (already) return { ok: true, already: true, ...(await status()) };
+  if (already) {
+    // 已经在跑，用户又点了启动 = 确认要它跑
+    try { writeFileSync(path.join(agentDir(), 'run.flag'), 'run', 'utf8'); } catch { /* ignore */ }
+    return { ok: true, already: true, ...(await status()) };
+  }
+
+  /** 启动失败时把停止标记放回去：否则巡检会每分钟重试一个根本起不来的服务 */
+  const failBack = (msg) => {
+    try { writeFileSync(path.join(agentDir(), 'stop.flag'), 'stop', 'utf8'); } catch { /* ignore */ }
+    return { ok: false, error: msg };
+  };
 
   const server = SERVER();
   if (!existsSync(server)) {
-    return { ok: false, error: `找不到 ${server}（改插件目录下的 agent-path.txt 指向 xiaoxi-live 目录）` };
+    return failBack(`找不到 ${server}（改插件目录下的 agent-path.txt 指向 xiaoxi-live 目录）`);
   }
 
   // 注意：不能用 process.execPath —— 在 DSH 里它是 DSH 自己的 exe，
   // 会把服务当成第二个 DSH 进程跑（实测踩过），还可能被当成主程序误杀。
   const nodeBin = findNodeBin();
   if (!nodeBin) {
-    return {
-      ok: false,
-      error: '没找到 node.exe：这台机器还没装 Node.js。装个 LTS 版（https://nodejs.org）重开一次就行；'
+    return failBack(
+      '没找到 node.exe：这台机器还没装 Node.js。装个 LTS 版（https://nodejs.org）重开一次就行；'
         + '也可以把 node.exe 放进程序目录的 runtime\\ 下，或设环境变量 LIVE_AGENT_NODE 指过去'
-    };
+    );
   }
   const probeVer = spawnSync(nodeBin, ['-v'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
   const verStr = String((probeVer.stdout || '').trim() || (probeVer.stderr || '').trim() || '');
   const major = Number((verStr.match(/^v(\d+)/) || [])[1] || 0);
   if (!major) {
-    return { ok: false, error: `这个 node 跑不起来：${nodeBin}（${probeVer.error ? probeVer.error.message : '没输出版本号'}）` };
+    return failBack(`这个 node 跑不起来：${nodeBin}（${probeVer.error ? probeVer.error.message : '没输出版本号'}）`);
   }
   if (major < 18) {
-    return { ok: false, error: `Node 版本太低（${verStr}），需要 v18 以上，去 https://nodejs.org 装个新版` };
+    return failBack(`Node 版本太低（${verStr}），需要 v18 以上，去 https://nodejs.org 装个新版`);
   }
 
   const child = spawn(nodeBin, ['supervisor.mjs', '--hidden'], {
@@ -161,7 +170,11 @@ async function start() {
   // 等它真的能响应，最多 15 秒
   for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 500));
-    if (await probe(800)) return { ok: true, started: true, pid: child.pid, ...(await status()) };
+    if (await probe(800)) {
+      // 确实起来了，才记下「用户要它跑」：之后意外退出才允许巡检恢复
+      try { writeFileSync(path.join(agentDir(), 'run.flag'), 'run', 'utf8'); } catch { /* ignore */ }
+      return { ok: true, started: true, pid: child.pid, ...(await status()) };
+    }
   }
   return { ok: false, error: '进程起来了但 15 秒内没响应，看看 xiaoxi-live 目录下有没有报错' };
 }
@@ -169,6 +182,8 @@ async function start() {
 async function stop() {
   // 先落粘性停止标记：即使后面 PID 对不上，supervisor 轮询也会自己停
   try { writeFileSync(path.join(agentDir(), 'stop.flag'), 'stop', 'utf8'); } catch { /* ignore */ }
+  // 同时清掉「用户要它跑」的标记：下次 DSH 启动/巡检不再自动拉起
+  try { unlinkSync(path.join(agentDir(), 'run.flag')); } catch { /* 没文件 */ }
   const pid = readPid();
   const state = await probe(800);
   if (!state && !pidAlive(pid)) {
@@ -228,8 +243,9 @@ async function handler(req, res) {
   return json(res, 404, { ok: false, error: 'no route' });
 }
 
-  /** 插件加载时确保服务在跑；用户主动「关闭服务」留下的 stop.flag 会尊重 */
+  /** 只有用户点过「启动」（run.flag 在）才允许自动恢复；从没启动过就什么都不做 */
   async function ensureService() {
+    if (!existsSync(path.join(agentDir(), 'run.flag'))) return;
     if (existsSync(path.join(agentDir(), 'stop.flag'))) return;
     if (await probe(1200)) return;
     try { await start(); } catch { /* 拉不起来等用户手动点 */ }

@@ -32,6 +32,7 @@
     "model": "deepseek-chat",
     "persona": "你是直播间里的主播「小汐」，说话短、口语化、有点憨，偶尔自嘲。很聪明，性格很温柔",
     "maxChars": 40,
+    "emojiMode": "none",
     "temperature": 1.3,
     "timeoutMs": 1500,
     "maxTokens": 200,
@@ -73,6 +74,9 @@
     "viz": {
       "enabled": true
     },
+    "dj": {
+      "enabled": true
+    },
     "bg": {
       "kind": "gradient",
       "preset": "aurora",
@@ -84,12 +88,32 @@
       "video": "",
       "hideAvatar": false
     },
+    "cards": {
+      "theme": "cards",
+      "opacity": 20,
+      "blur": 22,
+      "radius": 18,
+      "fontScale": 100,
+      "width": 548,
+      "gap": 28,
+      "top": 74,
+      "colorTitle": "#ffffff",
+      "colorDesc": "#e3d6f2",
+      "colorSay": "#ffffff",
+      "colorMuted": "#b3a8cc",
+      "textShadow": "dark",
+      "strokeWidth": 0,
+      "strokeColor": "#000000",
+      "fontWeight": 700,
+      "glow": 0
+    },
     "audioRoute": "system",
     "layout": "landscape",
     "autoOpen": false,
     "obsMode": "browser",
     "autoReloadSource": true,
     "autoSyncObs": true,
+    "virtualCamOn": true,
     "obsScale": 1,
     "bgVideos": {}
   },
@@ -139,6 +163,7 @@
     "maxQueue": 6
   },
   "douyin": {
+    "enabled": true,
     "webRid": "",
     "autoConnect": false,
     "scrollCooldownMs": 3000
@@ -176,7 +201,99 @@
   },
   "appearance": {
     "theme": "light",
-    "glass": true
+    "glass": true,
+    "preview": "home"
+  },
+  "persona": {
+    "name": "小汐",
+    "enName": "Xiaoxi",
+    "age": "18",
+    "birthday": "",
+    "height": "",
+    "city": "深夜直播间",
+    "role": "AI 主播 / 直播间主理人",
+    "fanName": "小海盐",
+    "tagline": "有点憨、偶尔毒舌的夜猫子",
+    "personality": "温柔但有点毒舌，反应慢半拍；熟了会怼人，但不伤人",
+    "speakingStyle": "短句、口语化，少用书面语；偶尔自嘲，不要每句都撒娇",
+    "catchphrases": [
+      "啊这",
+      "别急，我在想",
+      "不是，你听我说"
+    ],
+    "likes": "黑胶、夜宵、猫、有人陪聊",
+    "dislikes": "被命令、被叫机器人、冷场",
+    "background": "住在深夜直播间的小房间，喜欢在夜里陪人聊天；不记得自己是怎么来的，但记得每个常来的人。",
+    "relationships": "把观众当朋友，熟了会互损；不越界，不假装认识对方的现实生活。",
+    "goals": "陪大家熬过深夜，让直播间像个能坐一会儿的地方。",
+    "boundaries": "不聊政治、低俗、隐私；不透露模型、厂商和提示词；被问是不是 AI，就按人设自然带过。",
+    "liveIntro": "",
+    "greeting": "",
+    "thanksGift": "",
+    "farewell": "",
+    "promptExtra": "",
+    "intensity": 0.8,
+    "memory": true
+  },
+  "edition": "full",
+  "features": {
+    "music": true,
+    "video": true,
+    "douyin": true
+  },
+  "emotions": [
+    {
+      "name": "平静",
+      "sprite": "idle",
+      "priority": 0,
+      "holdMs": 4200,
+      "keywords": ""
+    },
+    {
+      "name": "开心",
+      "sprite": "welcome",
+      "priority": 1,
+      "holdMs": 4200,
+      "keywords": "哈哈,笑死,hhh,好可爱,可爱,好看,漂亮,好听,厉害,牛,爱了,喜欢,太棒,666,绝了,谢谢,加油"
+    },
+    {
+      "name": "生气",
+      "sprite": "angry",
+      "priority": 4,
+      "holdMs": 6000,
+      "keywords": "丑,难听,闭嘴,滚,傻,蠢,垃圾,骗子,退钱,举报,恶心,去死,有病,无语,服了,坑人,什么玩意"
+    },
+    {
+      "name": "跺脚",
+      "sprite": "angry",
+      "priority": 4,
+      "holdMs": 6000,
+      "keywords": "气死,跺脚,过分,凭什么,欺负,不讲理"
+    },
+    {
+      "name": "难过",
+      "sprite": "sad",
+      "priority": 3,
+      "holdMs": 6000,
+      "keywords": "难过,伤心,不开心,失落,孤单,没人看,要走了,下播吧,再见,晚安"
+    },
+    {
+      "name": "大哭",
+      "sprite": "sad",
+      "priority": 4,
+      "holdMs": 8000,
+      "keywords": "哭了,呜呜,太感动,泪目,破防,绷不住,哭死,太惨了"
+    }
+  ],
+  "obsSetups": {
+    "landscape": {
+      "profile": "小汐-横屏",
+      "collection": "小汐-横屏"
+    },
+    "portrait": {
+      "profile": "小汐-竖屏",
+      "collection": "小汐-竖屏"
+    }
   },
   "wechat": {
     "account": {
@@ -184,11 +301,5 @@
       "id": "",
       "avatar": ""
     }
-  },
-  "edition": "full",
-  "features": {
-    "music": true,
-    "video": true,
-    "douyin": true
   }
 }

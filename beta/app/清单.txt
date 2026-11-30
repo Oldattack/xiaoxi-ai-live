@@ -1,4 +1,4 @@
-小汐AI直播平台 v2.6.233
+小汐AI直播平台 v2.6.234
 
 AGENT.md
 VERSION
@@ -18,6 +18,15 @@ games/lawn/js/sfx.js
 games/lawn/package.json
 games/lawn/style.css
 games/lawn/test-commands.mjs
+games/xiangqi/index.html
+games/xiangqi/js/ai.js
+games/xiangqi/js/draw.js
+games/xiangqi/js/game.js
+games/xiangqi/js/main.js
+games/xiangqi/js/notation.js
+games/xiangqi/js/rules.js
+games/xiangqi/package.json
+games/xiangqi/test.js
 install-plugin.ps1
 obs-template/README.txt
 obs-template/profiles/小汐-横屏/basic.ini
