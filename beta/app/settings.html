@@ -1053,6 +1053,19 @@
     <!-- ══════ 直播画面 ══════ -->
     <div class="pane" id="p9">
 <div class="card">
+          <h3>OBS 画面归属<span class="live">互斥开关</span></h3>
+          <p class="sub">OBS 一次只归一方。选了「直播」，弹幕钓鱼就不能再抢 OBS 场景；选了「弹幕钓鱼」，直播也不会自己切回去。</p>
+          <div class="two">
+            <button class="btn" id="vmLive" style="height:auto;padding:14px;text-align:left">
+              <b>直播画面</b><div class="mini">OBS 停在「小汐直播」，钓鱼不碰</div></button>
+            <button class="btn" id="vmFishing" style="height:auto;padding:14px;text-align:left">
+              <b>弹幕钓鱼</b><div class="mini">OBS 停在「弹幕钓鱼」，直播不抢回</div></button>
+          </div>
+          <div class="row" style="margin-top:10px"><label>当前归属</label><div class="mini" id="vmState">—</div></div>
+          <div class="hint">点一下就会立刻把 OBS 切到对应场景，并记住这个选择（重启后仍然生效）。OBS 没开时也能先选，等 OBS 起来再点一次即可。</div>
+        </div>
+
+<div class="card">
           <h3>画面预览<span class="live">实时</span></h3>
           <div class="pv live-pv" style="max-width:920px"><iframe id="stgPv" src="/?clean=1&mute=1" scrolling="no"></iframe></div>
         </div>
@@ -4687,6 +4700,60 @@ document.addEventListener('click', function (e) {
 
   refresh();
   setInterval(refresh, 5000);
+})();
+</script>
+
+<script>
+/* ─────────── OBS 画面归属开关（前端）─────────── */
+(function () {
+  var live = document.getElementById('vmLive');
+  var fish = document.getElementById('vmFishing');
+  var state = document.getElementById('vmState');
+  if (!live || !fish) return;
+
+  function paint(mode, scene) {
+    if (!state) return;
+    var isLive = mode !== 'fishing';
+    state.innerHTML = isLive
+      ? '直播画面（OBS：<b>' + (scene || '小汐直播') + '</b>）'
+      : '弹幕钓鱼（OBS：<b>' + (scene || '弹幕钓鱼') + '</b>）';
+    live.style.outline = isLive ? '2px solid #3aa76d' : '';
+    fish.style.outline = isLive ? '' : '2px solid #f5a623';
+  }
+
+  function load() {
+    fetch('/api/scene/view-mode', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j) return;
+        paint(j.mode, j.mode === 'fishing' ? j.fishingScene : j.liveScene);
+      })
+      .catch(function () {});
+  }
+
+  function setMode(mode, btn) {
+    btn.disabled = true;
+    fetch('/api/scene/view-mode', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ mode: mode })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok) throw new Error(j.error || '切换失败');
+        paint(j.mode, j.scene);
+        if (!j.switched) {
+          state.innerHTML += '　<span style="color:#c0392b">（OBS 没切成功，确认 OBS 开着）</span>';
+        }
+        btn.disabled = false;
+      })
+      .catch(function () { btn.disabled = false; });
+  }
+
+  live.addEventListener('click', function () { setMode('live', live); });
+  fish.addEventListener('click', function () { setMode('fishing', fish); });
+  load();
+  setInterval(load, 8000);
 })();
 </script>
 </body>
