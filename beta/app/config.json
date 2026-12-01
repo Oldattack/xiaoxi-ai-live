@@ -114,7 +114,7 @@
     "autoReloadSource": true,
     "autoSyncObs": true,
     "virtualCamOn": true,
-    "viewMode": "live",
+    "viewMode": "fishing",
     "liveScene": "小汐直播",
     "fishingScene": "弹幕钓鱼",
     "obsScale": 1,
