@@ -295,6 +295,17 @@
       "collection": "小汐-竖屏"
     }
   },
+  "games": {
+    "xiangqi": {
+      "running": true
+    },
+    "gomoku": {
+      "running": true
+    },
+    "lawn": {
+      "running": true
+    }
+  },
   "wechat": {
     "account": {
       "name": "",

@@ -1,4 +1,4 @@
-小汐AI直播平台 v2.6.236
+小汐AI直播平台 v2.6.237
 
 AGENT.md
 VERSION
@@ -6,6 +6,7 @@ avatar-overlay.html
 config.json
 dsh-check.ps1
 games/gomoku/index.html
+games/gomoku/js/avatar.js
 games/gomoku/js/draw.js
 games/gomoku/js/game.js
 games/gomoku/js/gomoku.js
@@ -28,6 +29,7 @@ games/lawn/style.css
 games/lawn/test-commands.mjs
 games/xiangqi/index.html
 games/xiangqi/js/ai.js
+games/xiangqi/js/avatar.js
 games/xiangqi/js/draw.js
 games/xiangqi/js/game.js
 games/xiangqi/js/main.js

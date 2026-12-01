@@ -1,3 +1,4 @@
+import { avatarReady, avatarSize } from './avatar.js';
 // 弹幕五子棋：渲染（1920×1080）
 //
 // 版式：
@@ -236,6 +237,72 @@ function drawChatPanel(ctx, log, x, y, w, h, seatUser) {
   });
 }
 
+/* 左下角主播形象：立绘 + 舞台光 + 思考气泡 */
+function drawAvatar(ctx, img, x, y, w, h, thinking) {
+  ctx.save();
+  const cx = x + w / 2, cy = y + h * 0.45;
+  const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, Math.max(w, h) * 0.6);
+  glow.addColorStop(0, 'rgba(255,214,120,.15)');
+  glow.addColorStop(0.55, 'rgba(255,180,90,.06)');
+  glow.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - 50, y - 50, w + 100, h + 100);
+
+  let headY = y + 110;
+
+  if (avatarReady(img)) {
+    const _sz = avatarSize(img);
+    const ratio = _sz.w / _sz.h;
+    let dh = h, dw = dh * ratio;
+    if (dw > w) { dw = w; dh = dw / ratio; }
+    const dx = x + (w - dw) / 2;
+    const dy = y + h - dh;
+    ctx.drawImage(img, dx, dy, dw, dh);
+    headY = dy + dh * 0.16;
+
+    // 脚底投影（不要矩形渐隐，硬边会像被裁切）
+    const shR = dw * 0.42;
+    const sh = ctx.createRadialGradient(x + w / 2, y + h - 4, 4, x + w / 2, y + h - 4, shR);
+    sh.addColorStop(0, 'rgba(0,0,0,.55)');
+    sh.addColorStop(0.65, 'rgba(0,0,0,.22)');
+    sh.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sh;
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2, y + h - 4, shR, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = 'rgba(255,255,255,.06)';
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + h * 0.5, Math.min(w, h) * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(x + w / 2 - Math.min(w, h) * 0.2, y + h * 0.72, Math.min(w, h) * 0.4, h * 0.28);
+    ctx.fillStyle = 'rgba(255,255,255,.32)';
+    ctx.font = '22px "Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText('小汐', x + w / 2, y + h - 18);
+  }
+
+  if (thinking) {
+    const bw = 160, bh = 44;
+    const bx = x + w / 2 - bw / 2;
+    const by = Math.max(y + 6, headY - bh - 12);
+    roundRect(ctx, bx, by, bw, bh, 13);
+    ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2 - 8, by + bh - 1);
+    ctx.lineTo(x + w / 2 + 8, by + bh - 1);
+    ctx.lineTo(x + w / 2, by + bh + 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#3a2a18';
+    ctx.font = 'bold 21px "Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('让我想想…', x + w / 2, by + bh / 2 + 1);
+  }
+
+  ctx.restore();
+}
+
 /** view: { board, lastMove, phase, message, messageColor, token, seatUser, secsLeft, stepTotal, moves, winLine } */
 export function draw(ctx, view) {
   ctx.clearRect(0, 0, W, H);
@@ -281,6 +348,9 @@ export function draw(ctx, view) {
   ctx.strokeStyle = 'rgba(0,0,0,.2)'; ctx.stroke();
   ctx.fillStyle = '#e8e2f2'; ctx.fillText('小汐（白）', lx + 236, ly + 38);
 
+  // 左下：主播形象
+  drawAvatar(ctx, view.avatarImg, 44, 432, 380, 600, view.phase === 'play' && view.turn === 2);
+
   // 底部播报（棋盘下方，不压棋盘）
   if (view.message) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -322,4 +392,16 @@ export function draw(ctx, view) {
 
   // 右下：弹幕区
   drawChatPanel(ctx, view.chatLog, rx, 802, 420, 254, view.seatUser);
+  // 后台「结束」时的停播遮罩
+  if (view.phase === 'stopped') {
+    ctx.fillStyle = 'rgba(10,8,6,.72)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f5c542';
+    ctx.font = 'bold 84px "Microsoft YaHei",sans-serif';
+    ctx.fillText('游戏已结束', W / 2, H / 2 - 40);
+    ctx.fillStyle = 'rgba(255,255,255,.72)';
+    ctx.font = '32px "Microsoft YaHei",sans-serif';
+    ctx.fillText('等主播开始下一局', W / 2, H / 2 + 50);
+  }
 }

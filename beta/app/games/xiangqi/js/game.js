@@ -10,6 +10,7 @@ import { parseMove, moveToNotation } from './notation.js';
 import { bestMove } from './ai.js';
 import { pickToken, normToken } from './words.js';
 import { draw } from './draw.js';
+import { createAvatar } from './avatar.js';
 
 // 棋谱：可带「下棋」「走」前缀
 const NOTATION_RE = /^(?:下棋|走棋|落子|走)?\s*((?:前|中|后)?(?:车|马|炮|兵|卒|相|象|仕|士|帅|将)(?:[一二三四五六七八九1-9])?(?:平|进|退)[一二三四五六七八九1-9])$/;
@@ -31,6 +32,9 @@ export class Game {
     this.cooldown = new Map();   // user -> 到期时间
     this.chatLog = [];           // 最近弹幕
     this.lastChatAt = 0;
+    this.running = true;          // 后台「启动/结束」开关
+    this.avatar = createAvatar(() => this.render());
+    this.avatar.load();
     this.reset();
     this._timer = setInterval(() => this.tick(), 500);
   }
@@ -41,10 +45,10 @@ export class Game {
     this.turn = 'r';
     this.history = [];
     this.lastMove = null;
-    this.phase = 'seat';        // seat | play | over
+    this.phase = this.running === false ? 'stopped' : 'seat';   // seat | play | over | stopped
     this.seat = null;           // { user, since }
     this.token = pickToken();
-    this.message = '打出口令，抢座位';
+    this.message = this.running === false ? '主播已结束，等下一局' : '打出口令，抢座位';
     this.messageColor = '#ffd76a';
     this.stepDeadline = 0;
     this.resultAt = 0;
@@ -59,7 +63,7 @@ export class Game {
     this.history = [];
     this.lastMove = null;
     this.seat = null;
-    this.phase = 'seat';
+    this.phase = this.running === false ? 'stopped' : 'seat';
     this.token = pickToken();
     this.stepDeadline = 0;
     this.message = msg || '打出口令，抢座位';
@@ -69,13 +73,34 @@ export class Game {
 
   setConn(s) { this.conn = s; this.render(); }
 
+  /* 后台「启动 / 结束」：停播就冻结，启动就回到抢座 */
+  onControl(action) {
+    if (action === 'stop') {
+      this.running = false;
+      this.phase = 'stopped';
+      this.stepDeadline = 0;
+      clearTimeout(this._aiTimer);
+      this.message = '主播已结束，等下一局';
+      this.messageColor = '#9a92a6';
+      this.render();
+      return;
+    }
+    const wasStopped = this.phase === 'stopped';
+    this.running = true;
+    if (wasStopped || action === 'restart') {
+      this.toSeatPhase(action === 'restart' ? '重新开局，抢座位' : '打出口令，抢座位');
+    }
+  }
+
   /* ── 弹幕入口 ─────────────────────────────────────────── */
   handleChat(user, text) {
+    if (this.phase === 'stopped') return;
     const u = String(user || '').trim() || '观众';
     const raw = String(text || '');
     const t = normToken(raw);
 
-    this.pushChat(u, raw);          // 不管是不是上座者，都进弹幕区
+    this.pushChat(u, raw);
+    this.avatar.chat(raw);          // 不管是不是上座者，都进弹幕区
 
     if (this.phase === 'seat') {
       if (t === normToken(this.token)) this.takeSeat(u);
@@ -137,6 +162,7 @@ export class Game {
     this.message = '「' + this.token + '」→ ' + user + ' 上座，红方先行';
     this.messageColor = '#7bffb0';
     this.stepDeadline = Date.now() + STEP_MS;
+    this.avatar.apply('开心');        // 有人上座：开心
     this.render();
   }
 
@@ -200,9 +226,11 @@ export class Game {
     if (winner === 'r') {
       this.message = u + ' 赢了小汐！' + (reason === '认输' ? '' : '（' + reason + '）');
       this.messageColor = '#7bffb0';
+      this.avatar.apply('难过', true);    // 小汐输了：难过
     } else {
       this.message = u ? (u + ' 输给小汐，' + reason) : ('小汐胜，' + reason);
       this.messageColor = '#ff9a6b';
+      this.avatar.apply('开心', true);    // 小汐赢了：开心
     }
     if (u) this.cooldown.set(u, Date.now() + COOLDOWN_MS);
     this.render();
@@ -210,6 +238,7 @@ export class Game {
 
   /* ── 心跳：步时倒计时 + 结算后换座 ───────────────────── */
   tick() {
+    if (this.phase === 'stopped') return;
     if (this.phase === 'over' && Date.now() >= this.resultAt) {
       this.toSeatPhase('打出口令，抢座位');
       return;
@@ -246,6 +275,8 @@ export class Game {
       stepTotal: Math.round(STEP_MS / 1000),
       moves: this.history.length,
       chatLog: this.chatLog,
+      avatarImg: this.avatar.img,
+      emotionName: this.avatar.name,
     });
   }
 

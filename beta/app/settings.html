@@ -1315,6 +1315,12 @@
           <a class="btn pri" href="/xiangqi" target="_blank" rel="noopener">打开象棋</a>
           <span class="mini" id="xqUrl">/xiangqi</span>
         </div></div>
+        <div class="row"><label>直播控制</label><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button class="btn pri" data-game="xiangqi" data-act="start">启动</button>
+          <button class="btn" data-game="xiangqi" data-act="stop">结束</button>
+          <button class="btn" data-game="xiangqi" data-act="restart">重开</button>
+          <span class="mini" id="xqState">—</span>
+        </div></div>
         <div class="li"><b>抢座</b><span class="m">打屏幕顶部那个口令</span></div>
         <div class="li"><b>走子</b><span class="m">炮二平五 / 马二进三 / 车一进二</span></div>
         <div class="li"><b>认输</b><span class="m">发「认输」直接结束</span></div>
@@ -1329,6 +1335,12 @@
           <a class="btn pri" href="/gomoku" target="_blank" rel="noopener">打开五子棋</a>
           <span class="mini" id="gkUrl">/gomoku</span>
         </div></div>
+        <div class="row"><label>直播控制</label><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button class="btn pri" data-game="gomoku" data-act="start">启动</button>
+          <button class="btn" data-game="gomoku" data-act="stop">结束</button>
+          <button class="btn" data-game="gomoku" data-act="restart">重开</button>
+          <span class="mini" id="gkState">—</span>
+        </div></div>
         <div class="li"><b>落子</b><span class="m">H8 · 或 8-8（先列后行）</span></div>
         <div class="li"><b>坐标</b><span class="m">列 A~O 左到右，行 1~15 上到下</span></div>
         <div class="li"><b>获胜</b><span class="m">横竖斜连成 5 个</span></div>
@@ -1341,6 +1353,12 @@
         <div class="row"><label>打开画面</label><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <a class="btn pri" href="/lawn" target="_blank" rel="noopener">打开塔防</a>
           <span class="mini" id="lawnUrl">/lawn</span>
+        </div></div>
+        <div class="row"><label>直播控制</label><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button class="btn pri" data-game="lawn" data-act="start">启动</button>
+          <button class="btn" data-game="lawn" data-act="stop">结束</button>
+          <button class="btn" data-game="lawn" data-act="restart">重开</button>
+          <span class="mini" id="lawnState">—</span>
         </div></div>
       </div>
 
@@ -4582,5 +4600,94 @@ document.addEventListener('click', function (e) {
   </div>
   <div id="tryLog"></div>
 </div>
+
+<script>
+/* ─────────── 小游戏：后台启动 / 结束 ─────────── */
+(function () {
+  var NAMES = { xiangqi: '弹幕象棋', gomoku: '弹幕五子棋', lawn: '弹幕塔防' };
+  var STATE_EL = { xiangqi: 'xqState', gomoku: 'gkState', lawn: 'lawnState' };
+  var suppressUntil = 0;   // 刚操作完的 2.5 秒内不接受轮询覆盖
+
+  function paint(name, running) {
+    var el = document.getElementById(STATE_EL[name]);
+    if (!el) return;
+    el.textContent = running ? '● 运行中（观众可以玩）' : '■ 已结束（画面显示停播）';
+    el.style.color = running ? '#3aa76d' : '#c0392b';
+  }
+
+  function refresh() {
+    if (Date.now() < suppressUntil) return;   // 刚点过按钮，别被旧数据盖回去
+    fetch('/api/game/state', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        var g = (j && j.games) || {};
+        Object.keys(NAMES).forEach(function (n) {
+          paint(n, !g[n] || g[n].running !== false);
+        });
+      })
+      .catch(function () { });
+  }
+
+  function doAct(b) {
+    var name = b.getAttribute('data-game');
+    var act = b.getAttribute('data-act');
+    var old = b.getAttribute('data-label') || b.textContent;
+    b.setAttribute('data-label', old);
+    if (b.disabled) return;
+    b.disabled = true;
+    b.textContent = '…';
+    fetch('/api/game/control', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: name, action: act })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok) throw new Error(j.error || '操作失败');
+        suppressUntil = Date.now() + 2500;
+        paint(name, !j.games[name] || j.games[name].running !== false);
+        var tip = act === 'stop' ? '已结束' : (act === 'restart' ? '已重开' : '已启动');
+        b.textContent = tip;
+        setTimeout(function () { b.textContent = old; b.disabled = false; }, 1200);
+      })
+      .catch(function (err) {
+        b.textContent = '失败';
+        setTimeout(function () { b.textContent = old; b.disabled = false; }, 1500);
+        if (window.console) console.error(err);
+      });
+  }
+
+  function bind() {
+    var list = document.querySelectorAll('[data-game][data-act]');
+    for (var i = 0; i < list.length; i++) {
+      (function (b) {
+        if (b.getAttribute('data-bound') === '1') return;
+        b.setAttribute('data-bound', '1');
+        b.addEventListener('click', function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          doAct(b);
+        });
+      })(list[i]);
+    }
+  }
+  bind();
+  // 设置在刷新时会重建 DOM，节点换了监听就丢 → 盯着变化随时补绑
+  try {
+    new MutationObserver(function () { bind(); }).observe(document.body, { childList: true, subtree: true });
+  } catch (e) { }
+  setInterval(bind, 2000);
+  // 兜底：捕获阶段委托（万一有节点漏绑）
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-game][data-act]') : null;
+    if (!b || b.getAttribute('data-bound') === '1') return;
+    e.preventDefault();
+    doAct(b);
+  }, true);
+
+  refresh();
+  setInterval(refresh, 5000);
+})();
+</script>
 </body>
 </html>

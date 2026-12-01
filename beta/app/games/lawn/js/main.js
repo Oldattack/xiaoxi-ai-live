@@ -27,6 +27,26 @@ if (q.has('warp')) {
 if (q.has('over')) game.endGame();
 game.start();
 
+/* 后台「启动 / 结束」：结束就停在结算画面，并且不让它 12 秒后自己重开 */
+game.onControl = function (action) {
+  if (action === 'stop') {
+    game.endGame();
+    game.autoRestartLeft = Infinity;     // 压住自动重开
+    return;
+  }
+  game.autoRestartLeft = 0;
+  game.reset();
+  if (!game.started) game.start();
+};
+
+fetch('/api/state', { cache: 'no-store' })
+  .then((r) => (r.ok ? r.json() : null))
+  .then((st) => {
+    const g = st && st.config && st.config.games && st.config.games.lawn;
+    if (g && g.running === false) game.onControl('stop');
+  })
+  .catch(() => {});
+
 function connect(url) {
   let es;
   try {
@@ -43,6 +63,7 @@ function connect(url) {
     if (!d || typeof d !== 'object') return;
     if (d.kind === 'chat') game.handleChat(d.user, d.text);
     else if (d.kind === 'gift') game.handleGift(d.user, d.text, d.count);
+    else if (d.kind === 'game' && d.name === 'lawn') game.onControl(d.action);
   };
 }
 
