@@ -2850,14 +2850,26 @@ async function loadTts() {
     var sel = $('ttsVoiceSel');
     sel.innerHTML = '<option value="">默认（元气少女）</option>';
     window.__ttsVoices = r.voices || [];
-    window.__ttsProvider = (r.tts && r.tts.provider) || '';
-    (r.voices || []).forEach(function (v) {
+    var prov2 = (r.tts && r.tts.provider) || '';
+    window.__ttsProvider = prov2;
+    var curVoice = (r.tts && r.tts.voice) || '';
+    /* 下拉框也按引擎过滤：2.0 的 Key 选到 1.0 音色根本出不了声，只会让客户以为"换不了声音" */
+    var usable = (r.voices || []).filter(function (v) {
+      if (prov2 === 'ark') return v.kind === 'v2';
+      if (prov2 === 'doubao') return v.kind === 'v1';
+      return true;
+    });
+    // 复刻音色 / 自己填的 ID 不在预置列表里：补一条，别让下拉框看起来"没选上"
+    if (curVoice && !usable.some(function (v) { return v.id === curVoice; })) {
+      usable = usable.concat([{ id: curVoice, name: '当前（自定义音色）', kind: prov2 === 'ark' ? 'v2' : 'v1' }]);
+    }
+    usable.forEach(function (v) {
       var o = document.createElement('option');
       o.value = v.id; o.textContent = v.name;
-      if (r.tts && r.tts.voice === v.id) o.selected = true;
+      if (curVoice === v.id) o.selected = true;
       sel.appendChild(o);
-    renderVoiceAuditions(r.tts && r.tts.voice);
     });
+    renderVoiceAuditions(curVoice);
   } catch (e) { }
 }
 $('ttsConnect').onclick = async function () {
@@ -2938,8 +2950,18 @@ document.addEventListener('keydown', function (e) {
 });
 
 $('ttsVoiceSel').onchange = async function () {
-  try { var vi2 = $('ttsVoice'); if (vi2) vi2.value = this.value; await api('/api/tts', { voice: this.value }); toast(this.value ? '音色已切换' : '已恢复默认'); }
-  catch (e) { toast('切换失败：' + e.message); }
+  var pick = this.value;
+  try {
+    var vi2 = $('ttsVoice'); if (vi2) vi2.value = pick;
+    var r3 = await api('/api/tts', { voice: pick });
+    if (r3 && r3.ok === false) {
+      toast('这个音色用不了：' + String(r3.error || '').slice(0, 120));
+      loadTts();
+      return;
+    }
+    toast(pick ? '音色已切换' : '已恢复默认');
+  }
+  catch (e) { toast('切换失败：' + e.message); loadTts(); }
 };
 
   /* ─────────── 音色试听 ─────────── */
@@ -2991,7 +3013,11 @@ $('ttsVoiceSel').onchange = async function () {
     });
     box.querySelectorAll('[data-set]').forEach(function (b) {
       b.onclick = async function () {
-        try { await api('/api/tts', { voice: b.dataset.set }); var vi = $('ttsVoice'); if (vi) vi.value = b.dataset.set; toast('已设为默认音色'); loadTts(); }
+        try {
+          var r4 = await api('/api/tts', { voice: b.dataset.set });
+          if (r4 && r4.ok === false) { toast('这个音色用不了：' + String(r4.error || '').slice(0, 120)); return; }
+          var vi = $('ttsVoice'); if (vi) vi.value = b.dataset.set; toast('已设为默认音色'); loadTts();
+        }
         catch (e) { toast('设置失败：' + e.message); }
       };
     });
