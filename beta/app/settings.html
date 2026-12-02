@@ -568,6 +568,7 @@
       <a data-p="p16" data-only="douyin">刷抖音</a>
       <div class="grp">玩法</div>
       <a data-p="p21">小游戏</a>
+      <a data-p="p22">礼物对应</a>
       <div class="grp">系统</div>
       <a data-p="p4">状态与更新</a>
 
@@ -1385,6 +1386,34 @@
       </div>
     </div>
 
+    <div class="pane" id="p22">
+      <div class="card">
+        <h3>礼物对应<span class="live">刷什么就做什么</span></h3>
+        <p class="sub">观众刷指定的礼物，主播就做对应的动作、说对应的话。抖音和视频号各配一套，互不影响；同一时间只开一个平台。</p>
+        <div class="row"><label>平台</label><div style="display:flex;gap:8px">
+          <button class="btn pri" data-gplat="douyin">抖音</button>
+          <button class="btn" data-gplat="wechat">视频号</button>
+        </div></div>
+        <div id="giftRows" style="display:flex;flex-direction:column;gap:8px;margin:10px 0 6px"></div>
+        <div class="row"><label>操作</label><div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" id="giftAdd">＋ 加一条</button>
+          <button class="btn pri" id="giftSave">保存礼物单</button>
+        </div></div>
+        <div class="tiny">礼物名填 <b>*</b> 表示「任意礼物」兜底；「数量」是连击/数量达到多少才触发（抖音取连击数、视频号取数量）。同一个礼物 30 秒内只做一次动作，防连刷刷屏。台词留空就用「主播人设 → 谢礼物参考」或全局那句话。</div>
+      </div>
+
+      <div class="card">
+        <h3>动作素材<span class="live">播 2~3 秒</span></h3>
+        <p class="sub">动作就是一张动图（webp / gif）或静态图，盖在人物位置播几秒，播完自动回常态。透明背景效果最好。</p>
+        <div id="actionList" class="mini" style="display:flex;flex-direction:column;gap:6px;margin:8px 0">读取中…</div>
+        <div class="row"><label>加素材</label><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <input type="file" id="actionFile" accept=".webp,.gif,.png,.jpg,.jpeg">
+          <button class="btn" id="actionUpload">上传</button>
+        </div></div>
+        <div class="tiny">建议：和立绘同一机位，高度约为立绘的 1.25 倍；webp 动图 2~3 秒最稳（视频暂不支持，舞台现在是按图片播的）。</div>
+      </div>
+    </div>
+
     <div class="pane" id="p5">
       <div class="card">
         <h3>用哪个模型</h3>
@@ -1642,6 +1671,140 @@ async function api(path, body) {
 
 
 
+/* ─────────── 礼物对应（礼物 → 动作）─────────── */
+var GIFT_PLAT = 'douyin';
+var GIFT_ACTS = [];
+function giftBook() {
+  CFG.gifts = CFG.gifts || { enabled: true, cooldownMs: 30000, douyin: { rules: [] }, wechat: { rules: [] } };
+  ['douyin', 'wechat'].forEach(function (k) {
+    CFG.gifts[k] = CFG.gifts[k] || { rules: [] };
+    if (!Array.isArray(CFG.gifts[k].rules)) CFG.gifts[k].rules = [];
+  });
+  return CFG.gifts;
+}
+function giftActionOptions(cur) {
+  var out = '<option value="">（不做动作）</option>';
+  GIFT_ACTS.forEach(function (a) {
+    out += '<option value="' + a.name + '"' + (a.name === cur ? ' selected' : '') + '>' + a.name + '</option>';
+  });
+  if (cur && !GIFT_ACTS.some(function (a) { return a.name === cur; })) {
+    out += '<option value="' + cur + '" selected>' + cur + '（素材没找到）</option>';
+  }
+  return out;
+}
+function renderGiftRows() {
+  var box = $('giftRows');
+  if (!box) return;
+  var rules = giftBook()[GIFT_PLAT].rules;
+  box.innerHTML = '';
+  if (!rules.length) {
+    box.innerHTML = '<div class="mini">还没有规则。点「＋ 加一条」，比如：礼物名「小心心」→ 数量 1 → 动作 kiss.webp。</div>';
+    return;
+  }
+  rules.forEach(function (r, i) {
+    var row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px;border-radius:10px;background:rgba(127,127,127,.06)';
+    row.innerHTML =
+      '<input class="inp" data-g="gift" placeholder="礼物名 / *" style="width:150px" value="' + String(r.gift || '').replace(/"/g, '&quot;') + '">' +
+      '<input class="inp" data-g="minCount" type="number" min="1" step="1" placeholder="数量≥" style="width:84px" value="' + (Number(r.minCount) || 1) + '">' +
+      '<select class="inp" data-g="action" style="width:170px">' + giftActionOptions(r.action || '') + '</select>' +
+      '<input class="inp" data-g="reply" placeholder="台词（可空）" style="flex:1;min-width:150px" value="' + String(r.reply || '').replace(/"/g, '&quot;') + '">' +
+      '<button class="btn" data-try="1">试播</button>' +
+      '<button class="btn" data-del="1">删</button>';
+    row.querySelectorAll('[data-g]').forEach(function (el) {
+      el.onchange = function () {
+        var f = el.dataset.g;
+        if (f === 'minCount') r[f] = Math.max(1, Number(el.value) || 1);
+        else r[f] = el.value;
+      };
+    });
+    var tryBtn = row.querySelector('[data-try]');
+    if (tryBtn) tryBtn.onclick = async function () {
+      var act = row.querySelector('[data-g="action"]').value;
+      if (!act) { toast('这条还没选动作'); return; }
+      try {
+        var res = await api('/api/action/test', { name: act, ms: 3000 });
+        toast(res.ok ? ('已让画面播：' + act) : ('播不了：' + (res.error || '')));
+      } catch (e) { toast('试播失败：' + e.message); }
+    };
+    var delBtn = row.querySelector('[data-del]');
+    if (delBtn) delBtn.onclick = function () {
+      rules.splice(i, 1);
+      renderGiftRows();
+    };
+    box.appendChild(row);
+  });
+}
+function renderActionList() {
+  var box = $('actionList');
+  if (!box) return;
+  if (!GIFT_ACTS.length) { box.textContent = '还没有动作素材，先在下面传一张 webp/gif 动图。'; return; }
+  box.innerHTML = '';
+  GIFT_ACTS.forEach(function (a) {
+    var row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:10px;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(127,127,127,.06)';
+    row.innerHTML = '<b style="flex:1">' + a.name + '</b><span style="opacity:.55;font-size:12px">' + Math.round((a.size || 0) / 1024) + 'KB</span>' +
+      '<button class="btn sm" data-play="1">试播</button>';
+    var b = row.querySelector('[data-play]');
+    b.onclick = async function () {
+      try { await api('/api/action/test', { name: a.name, ms: 3000 }); toast('已让画面播：' + a.name); }
+      catch (e) { toast('试播失败：' + e.message); }
+    };
+    box.appendChild(row);
+  });
+}
+function setGiftPlat(p) {
+  GIFT_PLAT = p;
+  document.querySelectorAll('[data-gplat]').forEach(function (b) { b.classList.toggle('pri', b.dataset.gplat === p); });
+  renderGiftRows();
+}
+async function loadGifts() {
+  giftBook();
+  try {
+    var r = await api('/api/actions');
+    GIFT_ACTS = (r && r.actions) || [];
+  } catch (e) { GIFT_ACTS = []; }
+  setGiftPlat(GIFT_PLAT);
+  renderActionList();
+}
+document.querySelectorAll('[data-gplat]').forEach(function (b) {
+  b.onclick = function () { setGiftPlat(b.dataset.gplat); };
+});
+if ($('giftAdd')) {
+  $('giftAdd').onclick = function () {
+    giftBook()[GIFT_PLAT].rules.push({ gift: '', minCount: 1, action: '', reply: '', emotion: '礼物' });
+    renderGiftRows();
+  };
+}
+if ($('giftSave')) {
+  $('giftSave').onclick = async function () {
+    var book = giftBook();
+    book[GIFT_PLAT].rules = book[GIFT_PLAT].rules.filter(function (r) { return String(r.gift || '').trim(); });
+    try {
+      await api('/api/config', { gifts: book });
+      toast('礼物单已保存（' + (book[GIFT_PLAT].rules.length) + ' 条）');
+      renderGiftRows();
+    } catch (e) { toast('保存失败：' + e.message); }
+  };
+}
+if ($('actionUpload')) {
+  $('actionUpload').onclick = function () {
+    var f = $('actionFile');
+    if (!f || !f.files || !f.files[0]) { toast('先选一个文件'); return; }
+    var file = f.files[0];
+    if (file.size > 16 * 1024 * 1024) { toast('文件太大（16MB 以内）'); return; }
+    var fr = new FileReader();
+    fr.onload = async function () {
+      try {
+        var r = await api('/api/actions', { name: file.name, dataUrl: String(fr.result || '') });
+        if (r && r.ok) { toast('已上传：' + r.saved); f.value = ''; await loadGifts(); }
+        else toast('上传失败：' + ((r && r.error) || ''));
+      } catch (e) { toast('上传失败：' + e.message); }
+    };
+    fr.readAsDataURL(file);
+  };
+}
+
 /* ─────────── 导航 ─────────── */
 document.querySelectorAll('.nav a').forEach(function (a) {
   a.onclick = function () {
@@ -1653,6 +1816,7 @@ document.querySelectorAll('.nav a').forEach(function (a) {
     if (a.dataset.p === 'p4') loadVersion();
     if (a.dataset.p === 'p11') { loadAvatar(); try { loadEmotions(); } catch (e) { /* ignore */ } }
     if (a.dataset.p === 'p17') loadPersona();
+    if (a.dataset.p === 'p22') loadGifts();
     loadAvModel();
   syncTopLatency(a.dataset.p);
   };

@@ -1372,9 +1372,27 @@ function showNotice(text, ok){
     if (typeof AVATAR !== "undefined" && AVATAR && AVATAR.kind === "video" && pvA) { pvA.style.display = "block"; if (figA) figA.style.display = "none"; }
     else { if (figA) figA.style.display = ""; if (pvA) pvA.style.display = "none"; }
   }
+  /* ── 礼物动作：播一张动作图/动图 N 毫秒，播完回常态（正在放歌就回放歌动作） ── */
+  var giftActTimer = 0;
+  function playGiftAction(d) {
+    if (!actImg || !d || !d.url) return;
+    actImg.setAttribute("src", d.url);
+    actImg.style.display = "block";
+    var petG = document.querySelector(".pet");
+    if (petG) petG.classList.add("action");
+    var figG = document.getElementById("fig"), pvG = document.getElementById("petVid");
+    if (figG) figG.style.display = "none";
+    if (pvG) { try { pvG.pause(); } catch (e) {} pvG.style.display = "none"; }
+    actActive = true;
+    clearTimeout(giftActTimer);
+    giftActTimer = setTimeout(function () {
+      actActive = false;
+      actImg.setAttribute("src", "/sprites_hd/actions/music-loop.webp");
+      if (songPlaying) actionStart(); else actionStop();
+    }, Math.max(800, Math.min(15000, Number(d.ms) || 3000)));
+  }
   // 放歌时换成「墨镜动作图」（sprites_hd/actions/music-loop.webp），停歌立刻换回常态形象
-  function actionStart() {
-    if (!actImg || actActive) return;
+  function actionStart() {    if (!actImg || actActive) return;
     actActive = true;
     var petA = document.querySelector(".pet");
     if (petA) petA.classList.add("action");
@@ -2210,6 +2228,7 @@ function speak(text, emotion){
     return;
   }
   if (d.kind === 'soundtest') { playTestTone(); return; }
+  if (d.kind === 'action') { playGiftAction(d); return; }
   if (d.kind === 'chat') {
     addLine('', d.user, d.text);
   } else if (d.kind === 'gift') {
