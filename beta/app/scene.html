@@ -1417,9 +1417,10 @@ function showNotice(text, ok){
   }
   /* ── 礼物动作：动图/图片走 actImg，视频（mp4/webm）走 actVid；
         播 ms 毫秒后收回，正在放歌就回放歌动作，否则回常态。 ── */
-  var giftActTimer = 0;
+  var giftActTimer = 0, giftActSeq = 0;
   function playGiftAction(d) {
     if (!d || !d.url) return;
+    var seq = ++giftActSeq;          // 同时来多个礼物时，只让最后一个生效，旧的定时器作废
     var isVid = /\.(mp4|webm)(\?|$)/i.test(String(d.url));
     var el = isVid ? actVid : actImg;
     var other = isVid ? actImg : actVid;
@@ -1450,17 +1451,24 @@ function showNotice(text, ok){
     if (isVid) {
       try {
         el.onloadedmetadata = function () {
+          if (seq !== giftActSeq) return;          // 已经被下一个动作顶掉了
           var vd = Math.round((el.duration || 0) * 1000);
           if (vd > 400 && vd < dur) {
             clearTimeout(giftActTimer);
             giftActTimer = setTimeout(finishGiftAction, vd + 120);
           }
         };
+        // 视频坏了/加载失败：别把画面卡在动作层，直接收回
+        el.onerror = function () { if (seq === giftActSeq) finishGiftAction(); };
       } catch (e) { /* ignore */ }
     }
     function finishGiftAction() {
+      if (seq !== giftActSeq) return;
       actActive = false;
-      if (actVid) { try { actVid.pause(); } catch (e) {} actVid.style.display = "none"; }
+      if (actVid) {
+        try { actVid.onloadedmetadata = null; actVid.onerror = null; actVid.pause(); } catch (e) { /* ignore */ }
+        actVid.style.display = "none";
+      }
       if (actImg) { actImg.style.display = "none"; actImg.setAttribute("src", "/sprites_hd/actions/music-loop.webp"); }
       if (songPlaying) actionStart(); else actionStop();
     }
@@ -1477,6 +1485,9 @@ function showNotice(text, ok){
       var big = b.querySelector(".big"), who = b.querySelector(".who");
       if (big) big.textContent = d.gift || "礼物";
       if (who) who.textContent = "感谢 " + (d.user || "观众") + " 送出的" + (d.gift || "礼物") + (Number(d.count) > 1 ? " ×" + d.count : "");
+      // 大礼物出来时把底部横条收掉，两个不要叠在一起
+      clearTimeout(gbTimer);
+      a.classList.remove("on");
       b.classList.add("on");
       clearTimeout(gbDTimer);
       gbDTimer = setTimeout(function () { b.classList.remove("on"); }, ms);
@@ -1491,6 +1502,9 @@ function showNotice(text, ok){
       var em = document.createElement("em"); em.textContent = "×" + (Number(d.count) || 1);
       tx.appendChild(nb); tx.appendChild(h); tx.appendChild(g); tx.appendChild(em);
     }
+    // 普通礼物：把还在展示的爆点收掉，避免两层叠着
+    clearTimeout(gbDTimer);
+    if (b) b.classList.remove("on");
     a.classList.add("on");
     clearTimeout(gbTimer);
     gbTimer = setTimeout(function () { a.classList.remove("on"); }, ms);

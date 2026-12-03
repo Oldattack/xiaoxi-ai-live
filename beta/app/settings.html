@@ -763,6 +763,15 @@
       <div class="card">
         <h3>语音接入<span class="live">一个密钥搞定</span></h3>
         <p class="sub">把语音服务的 API 密钥粘进来，自动识别是哪家、自动测试、自动用上。</p>
+        <div class="row"><label>语音平台</label>
+          <div><select class="inp" id="ttsProviderSel">
+            <option value="auto">自动识别（不知道选哪个就用这个）</option>
+            <option value="minimax">MiniMax（Key 是一长串 eyJ 开头的 JWT）</option>
+            <option value="doubao">豆包 1.0（AppID:Token）</option>
+            <option value="ark">豆包 2.0 / 方舟语音（语音 API Key）</option>
+            <option value="openai">OpenAI 兼容（sk- 开头）</option>
+            <option value="custom">自建接口（http:// 地址）</option>
+          </select><div class="hint">选错了也能接，但选一下能少绕弯；MiniMax 支持直接粘整串 Key</div></div></div>
         <div class="row"><label>API 密钥</label>
           <div>
             <div style="display:flex;gap:8px">
@@ -3076,7 +3085,8 @@ $('ttsConnect').onclick = async function () {
   if (!key) { toast('先把密钥粘进来'); return; }
   this.disabled = true; this.textContent = '识别中…';
   try {
-    var r = await api('/api/tts', { credential: key });
+    var prov = $('ttsProviderSel') ? $('ttsProviderSel').value : 'auto';
+    var r = await api('/api/tts', { credential: key, provider: prov });
     if (r.ok) { toast('接入成功：' + r.providerName); $('ttsKey').value = ''; }
     else {
         var em = r.error || '接入失败';
