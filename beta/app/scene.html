@@ -166,6 +166,8 @@ html,body{height:100%;background:#05060a;overflow:hidden;
 @keyframes breathe{50%{opacity:.7;transform:translateX(-50%) scale(1.07)}}
 
   .actimg{display:none;height:calc(var(--fig-h,520px) * 1.25);width:auto;image-rendering:auto;border-radius:6px}
+  /* 动作视频和动作图共用一套尺寸：礼物动作既可以是动图，也可以是一段视频 */
+  .actvid{display:none;height:calc(var(--fig-h,520px) * 1.25);width:auto;object-fit:contain;border-radius:6px}
   .pet.action .fig,.pet.action .figvid{display:none !important}
   .figvid{display:none;height:var(--fig-h,520px);width:auto;object-fit:contain;image-rendering:auto;border-radius:6px}
   .emovid{display:none}
@@ -575,6 +577,41 @@ html,body{height:100%;background:#05060a;overflow:hidden;
   #stage.companion .pet .fig{height:520px !important;animation:none !important}
   #stage.companion .pet .figvid{height:520px !important}
   #stage.companion .pet .halo{opacity:0 !important}
+  /* ── 礼物横幅 ──────────────────────────────────────────
+     A 普通礼物：底部横条（不挡人物和卡片）
+     D 大礼物：全屏爆点（金色大字 + 放射光，2~3 秒自动收） */
+  .gbanner{position:absolute;left:50%;bottom:52px;z-index:6;display:flex;align-items:center;gap:12px;
+    padding:12px 26px 12px 16px;border-radius:999px;white-space:nowrap;pointer-events:none;
+    transform:translateX(-50%) translateY(18px);opacity:0;transition:opacity .26s ease,transform .26s cubic-bezier(.2,.9,.3,1.2);
+    background:linear-gradient(90deg,rgba(255,77,141,.95),rgba(255,122,86,.9));
+    box-shadow:0 10px 30px rgba(255,77,141,.42),inset 0 1px 0 rgba(255,255,255,.38);
+    border:1px solid rgba(255,255,255,.22)}
+  .gbanner.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .gbanner .ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;
+    background:rgba(255,255,255,.94);font-size:20px;line-height:1}
+  .gbanner .tx{font-size:20px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.35)}
+  .gbanner .tx b{font-size:22px;font-weight:800}
+  .gbanner .tx .hit{opacity:.85;margin:0 4px}
+  .gbanner .tx em{font-style:normal;font-size:26px;font-weight:900;color:#fff6b0;margin-left:2px;
+    text-shadow:0 1px 6px rgba(0,0,0,.42)}
+  .gburst{position:absolute;inset:0;z-index:7;display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity .3s ease;
+    background:radial-gradient(circle at 50% 46%,rgba(255,120,60,.22),rgba(120,20,80,.10) 42%,transparent 60%)}
+  .gburst.on{opacity:1}
+  .gburst .rays{position:absolute;left:50%;top:46%;width:940px;height:940px;border-radius:50%;
+    transform:translate(-50%,-50%);opacity:.62;
+    background:conic-gradient(from 0deg,rgba(255,209,102,.20) 0 6deg,transparent 6deg 22deg);
+    -webkit-mask-image:radial-gradient(circle,transparent 26%,#000 58%,transparent 78%);
+    mask-image:radial-gradient(circle,transparent 26%,#000 58%,transparent 78%)}
+  .gburst .box{position:relative;text-align:center;transform:translateY(-26%)}
+  .gburst .k{font-size:18px;letter-spacing:9px;color:#ffd166;opacity:.95}
+  .gburst .big{font-size:76px;font-weight:900;letter-spacing:4px;line-height:1.12;
+    background:linear-gradient(180deg,#fff7cf,#ffc93c 55%,#ff8a3d);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 6px 18px rgba(255,140,50,.55))}
+  .gburst .who{font-size:24px;color:#fff;margin-top:10px;text-shadow:0 2px 10px rgba(0,0,0,.62)}
+  /* 竖屏（9:16）时字号收一点，别顶出画面 */
+  #stage.v .gburst .big{font-size:56px}
+  #stage.v .gbanner{bottom:120px}
 </style>
 </head>
 <body>
@@ -618,6 +655,7 @@ html,body{height:100%;background:#05060a;overflow:hidden;
     <video id="petVid" class="figvid" muted loop playsinline preload="auto"></video>
     <video id="emoVid" class="figvid emovid" muted loop playsinline preload="auto"></video>
       <img id="actImg" class="actimg" src="/sprites_hd/actions/music-loop.webp" alt="">
+      <video id="actVid" class="actvid" muted playsinline preload="auto"></video>
     <div class="emo" id="emo">开心</div>
   </div>
     <div class="dj-desk">
@@ -637,6 +675,9 @@ html,body{height:100%;background:#05060a;overflow:hidden;
     </div>
 
   <div class="cap" id="cap"><div class="bubble"><span class="who" id="who">小汐</span><span id="say"></span></div></div>
+
+  <div class="gbanner" id="gbanner"><div class="ic">💗</div><div class="tx"></div></div>
+  <div class="gburst" id="gburst"><div class="rays"></div><div class="box"><div class="k">SUPER GIFT</div><div class="big"></div><div class="who"></div></div></div>
 
   <div class="welcome" id="welcome"><span class="star">✦</span>欢迎 <b id="wName">小鱼干</b><span class="sub">进入直播间</span></div>
 
@@ -1361,23 +1402,42 @@ function showNotice(text, ok){
     if (Boolean(on) && djEnabled) djLaserStart(); else djLaserStop();
   }
   var actImg = document.getElementById("actImg");
+  var actVid = document.getElementById("actVid");
   if (actImg) { try { if (actImg.decode) actImg.decode().catch(function () {}); } catch (e) {} }
   var actActive = false, lastActSong = 0, actStopTimer = 0;
   function actionStop() {
     actActive = false;
     if (actImg) actImg.style.display = "none";
+    if (actVid) { try { actVid.pause(); } catch (e) {} actVid.style.display = "none"; }
     var petA = document.querySelector(".pet");
     if (petA) petA.classList.remove("action");
     var figA = document.getElementById("fig"), pvA = document.getElementById("petVid");
     if (typeof AVATAR !== "undefined" && AVATAR && AVATAR.kind === "video" && pvA) { pvA.style.display = "block"; if (figA) figA.style.display = "none"; }
     else { if (figA) figA.style.display = ""; if (pvA) pvA.style.display = "none"; }
   }
-  /* ── 礼物动作：播一张动作图/动图 N 毫秒，播完回常态（正在放歌就回放歌动作） ── */
+  /* ── 礼物动作：动图/图片走 actImg，视频（mp4/webm）走 actVid；
+        播 ms 毫秒后收回，正在放歌就回放歌动作，否则回常态。 ── */
   var giftActTimer = 0;
   function playGiftAction(d) {
-    if (!actImg || !d || !d.url) return;
-    actImg.setAttribute("src", d.url);
-    actImg.style.display = "block";
+    if (!d || !d.url) return;
+    var isVid = /\.(mp4|webm)(\?|$)/i.test(String(d.url));
+    var el = isVid ? actVid : actImg;
+    var other = isVid ? actImg : actVid;
+    if (!el) return;
+    if (other) { try { other.pause && other.pause(); } catch (e) {} other.style.display = "none"; }
+    if (isVid) {
+      try {
+        el.setAttribute("src", d.url);
+        el.currentTime = 0;
+        el.style.display = "block";
+        var pv = el.play();
+        if (pv && pv.catch) pv.catch(function () {});
+      } catch (e) { /* 视频放不了就当没发生，台词照念 */ }
+    } else {
+      el.setAttribute("src", d.url);
+      el.style.display = "block";
+      try { if (el.decode) el.decode().catch(function () {}); } catch (e) {}
+    }
     var petG = document.querySelector(".pet");
     if (petG) petG.classList.add("action");
     var figG = document.getElementById("fig"), pvG = document.getElementById("petVid");
@@ -1385,14 +1445,59 @@ function showNotice(text, ok){
     if (pvG) { try { pvG.pause(); } catch (e) {} pvG.style.display = "none"; }
     actActive = true;
     clearTimeout(giftActTimer);
-    giftActTimer = setTimeout(function () {
+    var dur = Math.max(800, Math.min(20000, Number(d.ms) || 3000));
+    // 视频：等它把时长读出来，如果视频本身比配置的短，就按视频长度收（不空等）
+    if (isVid) {
+      try {
+        el.onloadedmetadata = function () {
+          var vd = Math.round((el.duration || 0) * 1000);
+          if (vd > 400 && vd < dur) {
+            clearTimeout(giftActTimer);
+            giftActTimer = setTimeout(finishGiftAction, vd + 120);
+          }
+        };
+      } catch (e) { /* ignore */ }
+    }
+    function finishGiftAction() {
       actActive = false;
-      actImg.setAttribute("src", "/sprites_hd/actions/music-loop.webp");
+      if (actVid) { try { actVid.pause(); } catch (e) {} actVid.style.display = "none"; }
+      if (actImg) { actImg.style.display = "none"; actImg.setAttribute("src", "/sprites_hd/actions/music-loop.webp"); }
       if (songPlaying) actionStart(); else actionStop();
-    }, Math.max(800, Math.min(15000, Number(d.ms) || 3000)));
+    }
+    giftActTimer = setTimeout(finishGiftAction, dur);
+  }
+  /* ── 礼物横幅：A 普通礼物=底部横条；D 大礼物=全屏爆点 ── */
+  var gbTimer = 0, gbDTimer = 0;
+  function showGiftBanner(d) {
+    var a = document.getElementById("gbanner");
+    var b = document.getElementById("gburst");
+    if (!a || !b || !d) return;
+    var ms = Math.max(1200, Math.min(12000, Number(d.ms) || 4000));
+    if (d.tier === "big") {
+      var big = b.querySelector(".big"), who = b.querySelector(".who");
+      if (big) big.textContent = d.gift || "礼物";
+      if (who) who.textContent = "感谢 " + (d.user || "观众") + " 送出的" + (d.gift || "礼物") + (Number(d.count) > 1 ? " ×" + d.count : "");
+      b.classList.add("on");
+      clearTimeout(gbDTimer);
+      gbDTimer = setTimeout(function () { b.classList.remove("on"); }, ms);
+      return;
+    }
+    var tx = a.querySelector(".tx");
+    if (tx) {
+      tx.textContent = "";
+      var nb = document.createElement("b"); nb.textContent = d.user || "观众";
+      var h = document.createElement("span"); h.className = "hit"; h.textContent = " 送出 ";
+      var g = document.createElement("span"); g.textContent = d.gift || "礼物";
+      var em = document.createElement("em"); em.textContent = "×" + (Number(d.count) || 1);
+      tx.appendChild(nb); tx.appendChild(h); tx.appendChild(g); tx.appendChild(em);
+    }
+    a.classList.add("on");
+    clearTimeout(gbTimer);
+    gbTimer = setTimeout(function () { a.classList.remove("on"); }, ms);
   }
   // 放歌时换成「墨镜动作图」（sprites_hd/actions/music-loop.webp），停歌立刻换回常态形象
-  function actionStart() {    if (!actImg || actActive) return;
+  function actionStart() {
+    if (!actImg || actActive) return;
     actActive = true;
     var petA = document.querySelector(".pet");
     if (petA) petA.classList.add("action");
@@ -2229,6 +2334,7 @@ function speak(text, emotion){
   }
   if (d.kind === 'soundtest') { playTestTone(); return; }
   if (d.kind === 'action') { playGiftAction(d); return; }
+  if (d.kind === 'giftBanner') { showGiftBanner(d); return; }
   if (d.kind === 'chat') {
     addLine('', d.user, d.text);
   } else if (d.kind === 'gift') {
