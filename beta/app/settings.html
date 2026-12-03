@@ -580,6 +580,11 @@
   <div>
     <!-- ══════ 主页 ══════ -->
     <div class="pane on" id="p0">
+      <div class="card" id="onboardCard" style="display:none">
+        <h3>开箱检查<span class="live" id="obDone">—</span></h3>
+        <p class="sub">这几项全绿才叫装好。能自动修的，我直接给你按钮；剩下的点右边「去设置」。</p>
+        <div id="obList" style="display:flex;flex-direction:column;gap:8px;margin-top:6px"></div>
+      </div>
       <!-- 封面：立绘 + 渐变 + 光晕 + 信息浮层 -->
       <div class="hm-cover">
         <div class="hm-halo"></div>
@@ -1851,6 +1856,7 @@ document.querySelectorAll('.nav a').forEach(function (a) {
     if (a.dataset.p === 'p11') { loadAvatar(); try { loadEmotions(); } catch (e) { /* ignore */ } }
     if (a.dataset.p === 'p17') loadPersona();
     if (a.dataset.p === 'p22') loadGifts();
+    refreshPrecheck();
     loadAvModel();
   syncTopLatency(a.dataset.p);
   };
@@ -4555,14 +4561,36 @@ if (_updGo) _updGo.onclick = function () { document.querySelector(".nav a[data-p
 
 
 /* ─── 联动：导航状态点 + 开播前检查 + 悬浮试一句 ─── */
+/* 开播前检查以前只看「配置里填没填」，于是：
+   填了号但没连上也是绿、用视频号播却一直提示「没填直播间号」、语音明明接好了还报红。
+   现在改成看运行时真实状态（/api/state + /api/tts）。 */
+var RT = { connected: false, platform: '', ttsReady: null, at: 0 };
+function refreshPrecheck() {
+  var now = Date.now();
+  if (now - RT.at < 2000) return;
+  RT.at = now;
+  fetch('/api/state', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (st) {
+    RT.connected = !!(st && st.source && st.source.connected);
+    RT.platform = String((st && st.source && st.source.type) || '');
+    return fetch('/api/tts', { cache: 'no-store' }).then(function (r) { return r.json(); }).catch(function () { return null; });
+  }).then(function (t) {
+    RT.ttsReady = t ? !!(t.ready && t.ready.ok) : null;
+    paintConfigState();
+  }).catch(function () { paintConfigState(); });
+}
 function xiaoxiConfigState() {
   var c = (typeof CFG !== 'undefined' && CFG) ? CFG : null;
   if (!c) return null;
   var key = !!(c.llm && c.llm.apiKey);
-  var rid = !!(c.douyin && String(c.douyin.webRid || '').trim());
+  var wxLogged = !!(c.wechat && c.wechat.account && (c.wechat.account.name || c.wechat.account.id));
+  var rid = !!(c.douyin && String(c.douyin.webRid || '').trim()) || RT.connected || wxLogged;
   var gate = !(c.gate && c.gate.enabled === false);
-  var tts = !!(c.tts && c.tts.enabled && (c.tts.provider === 'browser' || c.tts.apiKey || c.tts.token));
-  return { key: key, rid: rid, gate: gate, tts: tts };
+  var tts = RT.ttsReady != null
+    ? RT.ttsReady
+    : !!(c.tts && c.tts.enabled && (c.tts.provider === 'browser' || c.tts.apiKey || c.tts.token));
+  var names = { douyin: '抖音', wechat: '视频号', bilibili: 'B站', mock: '演示' };
+  var ridLabel = RT.connected ? ('已连' + (names[RT.platform] || '')) : (rid ? '直播间号' : '直播间号');
+  return { key: key, rid: rid, gate: gate, tts: tts, ridLabel: ridLabel };
 }
 function paintConfigState() {
   var s = xiaoxiConfigState();
@@ -4591,7 +4619,8 @@ function paintConfigState() {
       if (ok) done++;
       var a = document.createElement('a');
       a.className = ok ? 'ok' : 'todo';
-      a.innerHTML = '<i></i>' + (ok ? '✓ ' : '! ') + d[1];
+      var label = (d[0] === 'rid' && s.ridLabel) ? s.ridLabel : d[1];
+      a.innerHTML = '<i></i>' + (ok ? '✓ ' : '! ') + label;
       a.onclick = function () {
         var nav = document.querySelector('.nav a[data-p="' + d[2] + '"]');
         if (nav) nav.click();
@@ -4604,6 +4633,59 @@ function paintConfigState() {
     if (dEl) dEl.style.display = (done === total) ? 'inline' : 'none';
   }
 }
+
+/* ─── 开箱检查（首页那张卡）：只看「真的能用」，能自动修的给按钮 ─── */
+function renderOnboard(data) {
+  var card = document.getElementById('onboardCard');
+  var box = document.getElementById('obList');
+  var doneEl = document.getElementById('obDone');
+  if (!card || !box) return;
+  var items = (data && data.items) || [];
+  if (!items.length) { card.style.display = 'none'; return; }
+  var allOk = items.every(function (i) { return i.ok; });
+  card.style.display = allOk ? 'none' : 'block';   // 全绿就收起，不占地方
+  if (doneEl) doneEl.textContent = (data.done || 0) + '/' + (data.total || items.length);
+  box.innerHTML = '';
+  items.forEach(function (it) {
+    var row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(127,127,127,.07);flex-wrap:wrap';
+    var dot = document.createElement('i');
+    dot.style.cssText = 'width:8px;height:8px;border-radius:50%;flex:none;background:' + (it.ok ? '#3ddc97' : '#ffb020');
+    var name = document.createElement('b'); name.textContent = it.name; name.style.flex = 'none';
+    var detail = document.createElement('span'); detail.style.cssText = 'flex:1;min-width:150px;font-size:12.5px;color:var(--ink3)';
+    detail.textContent = (it.ok ? '✓ ' : '') + (it.detail || '') + (it.ok ? '' : ('　→ ' + (it.fix || '')));
+    row.appendChild(dot); row.appendChild(name); row.appendChild(detail);
+    if (!it.ok) {
+      var act = String(it.action || '');
+      if (act.indexOf('fix:') === 0) {
+        var btn = document.createElement('button'); btn.className = 'btn pri'; btn.textContent = '自动修';
+        btn.onclick = async function () {
+          btn.disabled = true; btn.textContent = '修复中…';
+          try {
+            var r = await api('/api/onboard/fix', { key: act.slice(4) });
+            toast(r.ok ? '修好了' : ('没修好：' + ((r.detail && r.detail.reason) || r.error || '')));
+          } catch (e) { toast('修复失败：' + e.message); }
+          btn.disabled = false; btn.textContent = '自动修';
+          loadOnboard();
+        };
+        row.appendChild(btn);
+      } else if (act.indexOf('pane:') === 0) {
+        var go = document.createElement('button'); go.className = 'btn'; go.textContent = '去设置';
+        go.onclick = function () {
+          var nav = document.querySelector('.nav a[data-p="' + act.slice(5) + '"]');
+          if (nav) nav.click();
+        };
+        row.appendChild(go);
+      }
+    }
+    box.appendChild(row);
+  });
+}
+async function loadOnboard() {
+  try { var r = await api('/api/onboard'); renderOnboard(r); } catch (e) { /* 服务没起就算了 */ }
+}
+setTimeout(loadOnboard, 1500);
+setInterval(loadOnboard, 10000);
 
 /* 悬浮试一句 */
 function xiaoxiBindTryBox() {
@@ -4666,13 +4748,15 @@ setTimeout(xiaoxiBindTryBox, 400);
 
 /* 首次载入 + 每次保存后刷新状态点 */
 setTimeout(paintConfigState, 1200);
-setTimeout(paintConfigState, 4000);
+setTimeout(refreshPrecheck, 1500);
+setTimeout(refreshPrecheck, 4500);
+setInterval(refreshPrecheck, 10000);
 if (typeof loadPersona === 'function') {
   var _oldSave = window.__afterSaveHooks || [];
 }
 document.addEventListener('click', function (e) {
   var t2 = e.target;
-  if (t2 && (t2.id === 'save' || t2.id === 'personaSave' || t2.id === 'emoSave')) setTimeout(paintConfigState, 900);
+  if (t2 && (t2.id === 'save' || t2.id === 'personaSave' || t2.id === 'emoSave')) { setTimeout(paintConfigState, 900); setTimeout(refreshPrecheck, 1000); }
 }, true);
 
 

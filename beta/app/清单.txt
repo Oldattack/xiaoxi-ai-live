@@ -1,4 +1,4 @@
-小汐AI直播平台 v2.6.243
+小汐AI直播平台 v2.6.244
 
 AGENT.md
 VERSION
@@ -60,6 +60,7 @@ plugin/index.js
 plugin/locale/en.json
 plugin/locale/zh.json
 plugin/package.json
+runtime/node.exe
 scene.html
 settings.html
 sprites_hd/actions/music-loop.webp
