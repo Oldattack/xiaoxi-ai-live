@@ -11,12 +11,21 @@
 import { spawn } from 'node:child_process';
 import fs, { existsSync, writeFileSync, unlinkSync, appendFileSync } from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STOP_FLAG = path.join(HERE, 'stop.flag');
 const LOG = path.join(HERE, 'supervisor.log');
+const LOG_OLD = path.join(HERE, 'supervisor.log.1');
+const CRASH_DIR = path.join(HERE, 'crashes');
 const RUNTIME = path.join(HERE, 'runtime.json');   // 给「停止」用的运行时记录：{pid, port}
+
+/* 日志上限：默认 5MB，超过就滚成 supervisor.log.1（只留一个备份）。
+   Windows 上被占用的文件改不了名，所以只在「子进程没跑 / 刚退出」时滚，
+   滚不动就跳过（下一次子进程重启时再试），绝不因为滚日志把服务搞挂。 */
+const LOG_MAX = Math.max(64 * 1024, Number(process.env.XIAOXI_LOG_MAX || 5 * 1024 * 1024));
+const CRASH_KEEP = 20;   // 崩溃转储只留最近 20 份
 
 let child = null;
 let stopped = false;
@@ -41,9 +50,100 @@ const PASSTHROUGH = argv.filter((a, i) => {
 });
 
 function log(msg) {
+  rotateLogIfNeeded(false);
   const line = `[${new Date().toLocaleString('zh-CN')}] ${msg}\n`;
   process.stdout.write(line);
   try { appendFileSync(LOG, line); } catch { /* 日志写不了就算了 */ }
+}
+
+/** 日志滚动：超过上限就换成 supervisor.log.1（保留 1 份备份）。
+ *  子进程还活着时 Windows 不让改名，直接返回 false，等下次重启再滚。 */
+function rotateLogIfNeeded(force) {
+  try {
+    if (!existsSync(LOG)) return false;
+    const size = fs.statSync(LOG).size;
+    if (!force && size < LOG_MAX) return false;
+    if (child) {
+      try { fs.renameSync(LOG, LOG_OLD); } catch { return false; }   // 被占用 → 放弃这轮
+    } else {
+      try { if (existsSync(LOG_OLD)) unlinkSync(LOG_OLD); } catch { /* ignore */ }
+      try { fs.renameSync(LOG, LOG_OLD); } catch { return false; }
+    }
+    writeFileSync(LOG, '', 'utf8');
+    return true;
+  } catch { return false; }
+}
+
+/** 取日志尾巴（崩溃转储用），最多 200 行，避免 dump 文件过大 */
+function tailLog(maxLines = 200) {
+  try {
+    const st = fs.statSync(LOG);
+    const start = Math.max(0, st.size - 256 * 1024);
+    const fd = fs.openSync(LOG, 'r');
+    const buf = Buffer.alloc(Math.min(st.size - start, 256 * 1024));
+    fs.readSync(fd, buf, 0, buf.length, start);
+    fs.closeSync(fd);
+    const lines = buf.toString('utf8').split(/\r?\n/).filter(Boolean);
+    return lines.slice(-maxLines);
+  } catch { return []; }
+}
+
+/** 崩溃转储：写一份能直接发给技术支持的文件（不含密钥） */
+function writeCrashDump(reason, extra = {}) {
+  try {
+    fs.mkdirSync(CRASH_DIR, { recursive: true });
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const name = 'crash-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + '.txt';
+    let ver = '?';
+    try { ver = fs.readFileSync(path.join(HERE, 'VERSION'), 'utf8').trim(); } catch { /* ignore */ }
+    let cfgBrief = '';
+    try {
+      const c = JSON.parse(String(fs.readFileSync(path.join(HERE, 'config.json'), 'utf8')).replace(/^\uFEFF/, ''));
+      cfgBrief = [
+        '端口 ' + (c.port || '?'),
+        '平台 ' + (c.livePlatform || '(未选)'),
+        'scene.viewMode ' + ((c.scene && c.scene.viewMode) || '?'),
+        'llm.model ' + ((c.llm && c.llm.model) || '?'),
+        'llm.apiKey ' + ((c.llm && c.llm.apiKey) ? '已填(' + String(c.llm.apiKey).length + '位)' : '空'),
+        'tts.provider ' + ((c.tts && c.tts.provider) || '?'),
+        'tts.apiKey ' + ((c.tts && c.tts.apiKey) ? '已填(' + String(c.tts.apiKey).length + '位)' : '空'),
+        'wechat.autoConnect ' + String((c.wechat && c.wechat.autoConnect))
+      ].join('\n  ');
+    } catch { cfgBrief = '（config.json 读不了）'; }
+    const body = [
+      '小汐AI直播平台 · 崩溃转储',
+      '时间：' + d.toLocaleString('zh-CN'),
+      '版本：' + ver,
+      '目录：' + HERE,
+      '原因：' + reason,
+      '退出码：' + String(extra.code == null ? '-' : extra.code) + '  信号：' + String(extra.signal || '-'),
+      'Node：' + process.version + '  ' + process.platform + '/' + process.arch,
+      '内存：' + Math.round(process.memoryUsage().rss / 1048576) + 'MB  可用：' + Math.round(os.freemem() / 1048576) + 'MB',
+      '',
+      '配置摘要（已脱敏）：',
+      '  ' + cfgBrief,
+      '',
+      '最近 200 行日志：',
+      '----------------------------------------',
+      ...tailLog(200),
+      '----------------------------------------',
+      '',
+      '把整个文件发给技术支持即可。'
+    ].join('\r\n');
+    fs.writeFileSync(path.join(CRASH_DIR, name), body, 'utf8');
+    // 只留最近 N 份
+    try {
+      const files = fs.readdirSync(CRASH_DIR).filter((f) => f.startsWith('crash-')).sort();
+      while (files.length > CRASH_KEEP) {
+        const f = files.shift();
+        try { unlinkSync(path.join(CRASH_DIR, f)); } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+    log('已写崩溃转储：crashes\\' + name);
+  } catch (e) {
+    log('崩溃转储写入失败：' + ((e && e.message) || e));
+  }
 }
 
 function killChild() {
@@ -131,6 +231,8 @@ function start() {
 
   // 分销版是 xiaoxi.mjs（混淆单文件），源码版是 server.mjs
   const entry = existsSync(path.join(HERE, 'xiaoxi.mjs')) ? 'xiaoxi.mjs' : 'server.mjs';
+  // 子进程刚起来/还没起：这是唯一能安全改名的时机，顺手把超大日志滚掉
+  rotateLogIfNeeded(false);
   // 隐藏模式：不弹窗，输出重定向到 supervisor.log
   let errFd = null;
   if (HIDDEN) {
@@ -149,6 +251,7 @@ function start() {
     if (stopped) return;
     spawnFailed = true;
     log('主程序拉不起来：' + (e && e.message ? e.message : e) + '，' + backoff / 1000 + ' 秒后重试');
+    writeCrashDump('主程序拉不起来', { code: null, signal: null });
     setTimeout(start, backoff);
     backoff = Math.min(30000, backoff * 2);
   });
@@ -167,6 +270,7 @@ function start() {
       return;
     }
     log(`主程序异常退出（code=${code} signal=${signal || '-'}），${backoff / 1000} 秒后重启`);
+    writeCrashDump('主程序异常退出', { code, signal });
     setTimeout(start, backoff);
     backoff = Math.min(30000, backoff * 2);
   });
@@ -193,6 +297,15 @@ if (PARENT_PID && EXIT_WITH_PARENT) {
 process.on('SIGINT', () => shutdown('收到 Ctrl+C'));
 process.on('SIGTERM', () => shutdown('收到终止信号'));
 process.on('SIGHUP', () => shutdown('窗口被关闭'));
+/* 守护自己崩了也要留证据：没有这个，客户只会说「它自己没了」 */
+process.on('uncaughtException', (e) => {
+  writeCrashDump('守护进程未捕获异常：' + ((e && e.stack) || e));
+  try { killChild(); } catch { /* ignore */ }
+  setTimeout(() => process.exit(1), 300);
+});
+process.on('unhandledRejection', (e) => {
+  writeCrashDump('守护进程未处理的 Promise 拒绝：' + ((e && (e.stack || e.message)) || e));
+});
 process.on('exit', () => {
   try { killChild(); } catch { /* ignore */ }
   removeRuntime();
@@ -246,6 +359,10 @@ if (await alreadyUp()) {
 }
 
 writeRuntime();
+/* 启动时先滚一次（这时候肯定没有子进程占着日志） */
+if (rotateLogIfNeeded(false)) {
+  try { appendFileSync(LOG, ''); } catch { /* ignore */ }
+}
 log('守护启动，正在拉起主程序…');
 start();
 

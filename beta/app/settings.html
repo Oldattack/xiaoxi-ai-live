@@ -771,12 +771,13 @@
         <div class="row"><label>语音平台</label>
           <div><select class="inp" id="ttsProviderSel">
             <option value="auto">自动识别（不知道选哪个就用这个）</option>
+            <option value="sapi">Windows 自带语音（离线 · 免密钥 · 不用联网）</option>
             <option value="minimax">MiniMax（Key 是一长串 eyJ 开头的 JWT）</option>
             <option value="doubao">豆包 1.0（AppID:Token）</option>
             <option value="ark">豆包 2.0 / 方舟语音（语音 API Key）</option>
             <option value="openai">OpenAI 兼容（sk- 开头）</option>
             <option value="custom">自建接口（http:// 地址）</option>
-          </select><div class="hint">选错了也能接，但选一下能少绕弯；MiniMax 支持直接粘整串 Key</div></div></div>
+          </select><div class="hint">一分钱不想花就选「Windows 自带语音」：不填 Key、不联网也能出声；想声音更好听再用 MiniMax</div></div></div>
         <div class="row"><label>API 密钥</label>
           <div>
             <div style="display:flex;gap:8px">
@@ -3062,6 +3063,7 @@ async function loadTts() {
       if (prov2 === 'ark') return v.kind === 'v2';
       if (prov2 === 'doubao') return v.kind === 'v1';
       if (prov2 === 'minimax') return v.kind === 'mm';
+      if (prov2 === 'sapi') return v.kind === 'sapi';
       return true;
     });
     // MiniMax：模型可选（hd 音质好 / turbo 便宜）

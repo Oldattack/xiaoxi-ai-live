@@ -218,3 +218,17 @@ Write-Host ''
 Write-Host '按任意键关闭…'
 try { $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown') } catch { }
 exit 0
+
+# ── 崩溃转储（有崩溃才有）──
+Line ''
+Line '  [崩溃转储]'
+$crashDir = Join-Path $here 'crashes'
+if (Test-Path $crashDir) {
+  $cr = Get-ChildItem $crashDir -Filter 'crash-*.txt' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending
+  if ($cr) {
+    foreach ($f in ($cr | Select-Object -First 5)) {
+      Line ('       ' + $f.Name + '  ' + $f.LastWriteTime.ToString('MM-dd HH:mm') + '  ' + [math]::Round($f.Length/1KB,1) + 'KB')
+    }
+    Line ('       最新一份：' + $cr[0].FullName)
+  } else { Line '       没有崩溃记录' }
+} else { Line '       没有崩溃记录' }
